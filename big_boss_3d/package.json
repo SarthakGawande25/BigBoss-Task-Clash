@@ -1,0 +1,13 @@
+{
+  "name": "big-boss-3d",
+  "version": "1.0.0",
+  "description": "Big Boss 3D — PUBG-style open-world compound 1v1 / 2v2 LAN & Room-Code multiplayer game",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {}
+}

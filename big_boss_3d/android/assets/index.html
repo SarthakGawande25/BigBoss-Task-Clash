@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Big Boss — 3D Tactical Arena</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='32' rx='28' ry='18' fill='%23f59e0b' stroke='%23fef3c7' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%230284c7'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%2309090b'/%3E%3C/svg%3E" />
+  <meta name="description" content="Play Big Boss 3D: a PUBG-style open-world compound 1v1 and 2v2 arena featuring iconic Bigg Boss legends, powers, famous dialogues, emotes, and Wi-Fi room-code multiplayer." />
+  <link rel="stylesheet" href="/css/style.css?v=2" />
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Big Boss 3D World"></canvas>
+
+  <!-- Subtle edge overlays for damage & zone danger -->
+  <div id="damageVignette" class="vignette damage hidden"></div>
+  <div id="zoneVignette" class="vignette zone hidden"></div>
+
+  <!-- ========== MAIN LOBBY OVERLAY ========== -->
+  <div id="lobbyOverlay" class="screen-overlay">
+    <header class="lobby-topbar">
+      <div class="brand-lockup">
+        <div class="eye-mark" aria-hidden="true">
+          <div class="eye-iris"></div>
+        </div>
+        <div>
+          <h1 class="brand-title">BIG BOSS</h1>
+          <p class="brand-sub">OPEN-WORLD 3D COMPOUND · 1v1 / 2v2</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="connBadge" class="conn-badge">
+          <span class="conn-dot"></span>
+          <span id="connText">Connecting…</span>
+        </div>
+        <button id="lobbyMuteBtn" class="icon-btn" title="Toggle Sound">🔊</button>
+      </div>
+    </header>
+
+    <main class="lobby-grid">
+      <!-- LEFT PANEL: Play / LAN / Room Code -->
+      <section class="panel lobby-left">
+        <div class="field-group">
+          <label for="playerNameInput">FIGHTER CALLSIGN</label>
+          <input id="playerNameInput" type="text" maxlength="16" placeholder="Enter your name" value="Player" />
+        </div>
+
+        <div class="field-group">
+          <label>MATCH FORMAT</label>
+          <div class="segmented" role="group" aria-label="Game mode">
+            <button id="mode1v1Btn" class="seg-btn active" data-mode="1v1">1v1 DUEL</button>
+            <button id="mode2v2Btn" class="seg-btn" data-mode="2v2">2v2 SQUAD</button>
+          </div>
+        </div>
+
+        <div class="cta-stack">
+          <button id="quickPlayBtn" class="btn btn-primary">PLAY NOW (VS AI / MATCH)</button>
+          <button id="createRoomBtn" class="btn btn-secondary">CREATE ROOM CODE</button>
+        </div>
+
+        <div class="divider-line"><span>JOIN BY ROOM CODE</span></div>
+        <div class="join-row">
+          <input id="roomCodeInput" type="text" maxlength="6" placeholder="CODE (e.g. BB42)" autocapitalize="characters" />
+          <button id="joinRoomBtn" class="btn btn-outline">JOIN</button>
+        </div>
+        <div id="lobbyError" class="error-msg hidden"></div>
+
+        <div class="lan-box">
+          <div class="lan-head">
+            <span>SAME WI-FI / LAN LINK</span>
+            <button id="copyLanBtn" class="tiny-btn">COPY</button>
+          </div>
+          <div id="lanUrlText" class="lan-url">http://localhost:3000</div>
+          <div id="publicRoomsList" class="rooms-list">
+            <div class="rooms-empty">No open rooms yet — create one to play with friends on Wi-Fi!</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CENTER: Open window to the live 3D fighter + quick info strip -->
+      <section class="lobby-center">
+        <div class="showcase-footer">
+          <div class="showcase-meta">
+            <span id="showcaseTag" class="char-tag">SID</span>
+            <div>
+              <h2 id="showcaseName">Sidharth Shukla</h2>
+              <p id="showcaseRole">The Lion · Aggressive Enforcer</p>
+            </div>
+          </div>
+          <div class="showcase-power-row">
+            <span class="power-chip" id="showcasePower">⚡ Lion's Charge</span>
+            <span class="power-chip subtle" id="showcaseEmote">★ Flex &amp; Roar</span>
+            <button id="previewEmoteBtn" class="tiny-btn accent">EMOTE + VOICE</button>
+          </div>
+          <p id="showcaseQuote" class="showcase-quote">“Aisa lagta hai tera game khatam ho gaya!”</p>
+        </div>
+      </section>
+
+      <!-- RIGHT PANEL: Character Roster -->
+      <aside class="panel lobby-right">
+        <div class="panel-heading">
+          <span>HOUSEMATES</span>
+          <span class="muted">6 LEGENDS</span>
+        </div>
+        <div id="characterList" class="char-list"></div>
+        <div class="stat-bars" id="charStatBars"></div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- ========== ROOM WAITING SCREEN ========== -->
+  <div id="roomOverlay" class="screen-overlay hidden">
+    <header class="lobby-topbar">
+      <div class="brand-lockup">
+        <div class="eye-mark" aria-hidden="true"><div class="eye-iris"></div></div>
+        <div>
+          <h1 class="brand-title">ROOM LOBBY</h1>
+          <p class="brand-sub" id="roomModeLabel">1v1 DUEL · FIRST TO 3 ROUNDS</p>
+        </div>
+      </div>
+      <div class="room-code-banner">
+        <span class="label">ROOM CODE</span>
+        <strong id="activeRoomCode">----</strong>
+        <button id="copyRoomLinkBtn" class="tiny-btn accent">COPY LINK</button>
+      </div>
+      <button id="leaveRoomBtn" class="btn btn-outline btn-sm">LEAVE</button>
+    </header>
+
+    <main class="room-grid">
+      <section class="panel team-panel blue-team">
+        <div class="team-header">
+          <h3>BLUE TEAM</h3>
+          <button id="joinBlueBtn" class="tiny-btn">SWITCH BLUE</button>
+        </div>
+        <div id="blueRoster" class="slot-list"></div>
+      </section>
+
+      <section class="panel room-center-panel">
+        <div class="room-controls">
+          <div class="segmented" id="hostModeSwitch">
+            <button class="seg-btn active" data-room-mode="1v1">1v1</button>
+            <button class="seg-btn" data-room-mode="2v2">2v2</button>
+          </div>
+          <label class="toggle-line">
+            <input type="checkbox" id="botFillToggle" checked />
+            <span>Fill empty slots with AI Bots</span>
+          </label>
+        </div>
+
+        <button id="startMatchBtn" class="btn btn-primary btn-lg">START MATCH</button>
+        <p id="waitingHint" class="muted center-text">Share the room code or Wi-Fi URL so friends can join immediately.</p>
+
+        <div class="chat-box">
+          <div id="roomChatLog" class="chat-log"></div>
+          <form id="roomChatForm" class="chat-form">
+            <input id="roomChatInput" type="text" maxlength="120" placeholder="Trash talk in room chat…" />
+            <button type="submit" class="tiny-btn accent">SEND</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="panel team-panel red-team">
+        <div class="team-header">
+          <h3>RED TEAM</h3>
+          <button id="joinRedBtn" class="tiny-btn">SWITCH RED</button>
+        </div>
+        <div id="redRoster" class="slot-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ========== IN-GAME TACTICAL HUD ========== -->
+  <div id="hudOverlay" class="hud-overlay hidden">
+    <!-- Top bar: Score + Compass + Zone -->
+    <div class="hud-top">
+      <div class="score-pill">
+        <span class="team-score blue"><b id="hudBlueScore">0</b> BLUE</span>
+        <span class="round-chip" id="hudRound">R1</span>
+        <span class="team-score red">RED <b id="hudRedScore">0</b></span>
+      </div>
+
+      <div class="compass-bar">
+        <div id="compassTrack" class="compass-track">N</div>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="zone-chip" id="hudZoneTimer">ZONE 16s</div>
+        <button id="hudMuteBtn" class="icon-btn sm" title="Mute">🔊</button>
+        <button id="hudLeaveBtn" class="icon-btn sm" title="Leave Match">✕</button>
+      </div>
+    </div>
+
+    <!-- Kill feed -->
+    <div id="killFeed" class="kill-feed"></div>
+
+    <!-- Crosshair & Hitmarker -->
+    <div id="crosshair" class="crosshair">
+      <span class="ch-tick top"></span>
+      <span class="ch-tick bottom"></span>
+      <span class="ch-tick left"></span>
+      <span class="ch-tick right"></span>
+      <span class="ch-dot"></span>
+    </div>
+    <div id="hitmarker" class="hitmarker hidden"></div>
+
+    <!-- Dialogue Toast -->
+    <div id="dialogueToast" class="dialogue-toast hidden">
+      <strong id="toastSpeaker">SID</strong>
+      <span id="toastLine">“Dialogue”</span>
+    </div>
+
+    <!-- Bottom-left Minimap -->
+    <div class="minimap-wrap">
+      <canvas id="minimapCanvas" width="156" height="156"></canvas>
+      <span id="minimapRoomCode" class="minimap-code">ROOM ----</span>
+    </div>
+
+    <!-- Bottom-center Vitals & Ability Slots -->
+    <div class="hud-vitals">
+      <div class="bars-row">
+        <div class="vital-bar hp">
+          <div id="hudHpFill" class="vital-fill" style="width: 100%"></div>
+          <span id="hudHpText">100</span>
+        </div>
+        <div class="vital-bar shield">
+          <div id="hudShieldFill" class="vital-fill" style="width: 35%"></div>
+          <span id="hudShieldText">35</span>
+        </div>
+      </div>
+
+      <div class="ability-row">
+        <button id="btnActionFire" class="ability-slot">
+          <kbd>LMB</kbd>
+          <span>FIRE</span>
+        </button>
+        <button id="btnActionPower" class="ability-slot power">
+          <kbd>Q</kbd>
+          <span id="hudPowerLabel">POWER</span>
+          <em id="hudPowerCd" class="cd-badge hidden">0</em>
+        </button>
+        <button id="btnActionDialogue" class="ability-slot">
+          <kbd>E</kbd>
+          <span>DIALOGUE</span>
+        </button>
+        <button id="btnActionEmote" class="ability-slot">
+          <kbd>F</kbd>
+          <span>EMOTE</span>
+        </button>
+      </div>
+      <div class="controls-hint">WASD Move · SHIFT Sprint · SPACE Jump · C Crouch · Click to Lock Aim (or Drag)</div>
+    </div>
+
+    <!-- Mobile Touch Controls (auto-shown on touch devices) -->
+    <div id="touchControls" class="touch-controls hidden">
+      <div id="touchJoyZone" class="touch-joy-zone">
+        <div id="touchJoyBase" class="touch-joy-base">
+          <div id="touchJoyKnob" class="touch-joy-knob"></div>
+        </div>
+      </div>
+      <div id="touchLookZone" class="touch-look-zone"></div>
+      <div class="touch-buttons">
+        <button id="touchFireBtn" class="touch-btn fire">FIRE</button>
+        <button id="touchPowerBtn" class="touch-btn power">PWR</button>
+        <button id="touchEmoteBtn" class="touch-btn">EMOTE</button>
+        <button id="touchDialogueBtn" class="touch-btn">QUOTE</button>
+      </div>
+    </div>
+
+    <!-- Center Announcement / Countdown / Round Over / Victory -->
+    <div id="centerBanner" class="center-banner hidden">
+      <h2 id="bannerTitle">3</h2>
+      <p id="bannerSub">GET READY</p>
+      <div id="bannerActions" class="banner-actions hidden">
+        <button id="rematchBtn" class="btn btn-primary">REMATCH</button>
+        <button id="bannerLeaveBtn" class="btn btn-outline">BACK TO LOBBY</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
