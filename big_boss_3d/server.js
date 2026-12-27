@@ -27,7 +27,7 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-const CHARACTER_IDS = ['sid', 'sana', 'asim', 'hina', 'munna', 'elvish'];
+const CHARACTER_IDS = ['sid', 'sana', 'asim', 'hina', 'munna', 'elvish', 'stan', 'abdu'];
 const BOT_NAMES = {
   sid: 'SID-BOT',
   sana: 'SANA-BOT',
@@ -35,6 +35,8 @@ const BOT_NAMES = {
   hina: 'HINA-BOT',
   munna: 'MUNNA-BOT',
   elvish: 'ELVISH-BOT',
+  stan: 'STAN-BOT',
+  abdu: 'ABDU-BOT',
 };
 
 const SPAWN_POINTS = {
@@ -560,6 +562,7 @@ function applyDamage(room, target, attacker, rawDamage, meta = {}) {
     hp: Math.round(target.hp),
     shield: Math.round(target.shield),
     hitKind: meta.hitKind || 'bullet',
+    headshot: !!meta.headshot,
     dir: meta.dir || null,
     knockback: Number(meta.knockback || 0),
     stunSec: Number(meta.stunSec || 0),
@@ -579,6 +582,7 @@ function applyDamage(room, target, attacker, rawDamage, meta = {}) {
       attackerName: attacker ? attacker.name : 'EVICTION ZONE',
       attackerTeam: attacker ? attacker.team : null,
       hitKind: meta.hitKind || 'bullet',
+      headshot: !!meta.headshot,
     });
     checkRoundOutcome(room);
   }
@@ -854,6 +858,18 @@ function handleMessage(client, msg) {
       );
       break;
     }
+    case 'weaponSwitch': {
+      const actorId = selfPlayer?.id;
+      if (!actorId) return;
+      broadcastRoom(room, { type: 'weaponSwitch', actorId, weaponId: String(msg.weaponId || 'm416') }, client.id);
+      break;
+    }
+    case 'grenade': {
+      const actorId = selfPlayer?.id;
+      if (!actorId) return;
+      broadcastRoom(room, { type: 'grenade', actorId, origin: msg.origin, vel: msg.vel }, client.id);
+      break;
+    }
     case 'hit': {
       const target = findFighter(room, msg.targetId);
       const attackerId = msg.attackerId && room.hostId === client.id && room.bots.has(msg.attackerId)
@@ -865,6 +881,7 @@ function handleMessage(client, msg) {
       if (attacker && attacker.isBot && room.hostId !== client.id) return;
       applyDamage(room, target, attacker, msg.damage, {
         hitKind: msg.hitKind,
+        headshot: !!msg.headshot,
         dir: msg.dir,
         knockback: msg.knockback,
         stunSec: msg.stunSec,
@@ -1169,6 +1186,7 @@ const server = http.createServer((req, res) => {
     const lanUrls = ips.map((ip) => `http://${ip}:${PORT}`);
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
       'Cache-Control': 'no-store',
     });
     res.end(
@@ -1187,6 +1205,7 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/rooms') {
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
       'Cache-Control': 'no-store',
     });
     res.end(JSON.stringify({ rooms: getPublicRoomsSummary() }));

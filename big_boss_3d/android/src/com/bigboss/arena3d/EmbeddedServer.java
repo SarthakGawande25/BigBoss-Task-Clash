@@ -43,7 +43,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class EmbeddedServer {
     private static final int TARGET_ROUNDS = 3;
     private static final double MAP_HALF = 68.0;
-    private static final String[] CHARACTER_IDS = {"sid", "sana", "asim", "hina", "munna", "elvish"};
+    private static final String[] CHARACTER_IDS = {"sid", "sana", "asim", "hina", "munna", "elvish", "stan", "abdu"};
     private static final Map<String, String> BOT_NAMES = new HashMap<>();
     private static final double[][][] SPAWN_POINTS = {
             {{-30, 28, -0.82}, {-22, 34, -0.64}}, // blue
@@ -68,6 +68,8 @@ public class EmbeddedServer {
         BOT_NAMES.put("hina", "HINA-BOT");
         BOT_NAMES.put("munna", "MUNNA-BOT");
         BOT_NAMES.put("elvish", "ELVISH-BOT");
+        BOT_NAMES.put("stan", "STAN-BOT");
+        BOT_NAMES.put("abdu", "ABDU-BOT");
     }
 
     private final AssetManager assets;
@@ -249,6 +251,7 @@ public class EmbeddedServer {
         String header = "HTTP/1.1 " + status + "\r\n" +
                 "Content-Type: " + mime + "\r\n" +
                 "Content-Length: " + body.length + "\r\n" +
+                "Access-Control-Allow-Origin: *\r\n" +
                 "Cache-Control: " + cache + "\r\n" +
                 "Connection: close\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
@@ -590,13 +593,25 @@ public class EmbeddedServer {
                             .put("color", msg.opt("color")).put("weaponType", msg.optString("weaponType", "pulse")), client.id);
                     break;
                 }
+                case "weaponSwitch": {
+                    if (self == null) return;
+                    broadcastRoom(room, new JSONObject().put("type", "weaponSwitch")
+                            .put("actorId", self.id).put("weaponId", msg.optString("weaponId", "m416")), client.id);
+                    break;
+                }
+                case "grenade": {
+                    if (self == null) return;
+                    broadcastRoom(room, new JSONObject().put("type", "grenade")
+                            .put("actorId", self.id).put("origin", msg.opt("origin")).put("vel", msg.opt("vel")), client.id);
+                    break;
+                }
                 case "hit": {
                     Player targetP = findFighter(room, msg.optString("targetId"));
                     String aid = msg.optString("attackerId");
                     Player attacker = (room.hostId.equals(client.id) && room.bots.containsKey(aid)) ? room.bots.get(aid) : self;
                     if (targetP == null) return;
                     applyDamage(room, targetP, attacker, msg.optDouble("damage", 10),
-                            msg.optString("hitKind", "bullet"), msg.optJSONObject("dir"),
+                            msg.optString("hitKind", "bullet"), msg.optBoolean("headshot", false), msg.optJSONObject("dir"),
                             msg.optDouble("knockback", 0), msg.optDouble("stunSec", 0),
                             msg.optDouble("slowSec", 0), msg.optDouble("empSec", 0),
                             msg.optDouble("revealSec", 0));
@@ -833,7 +848,7 @@ public class EmbeddedServer {
         return p != null ? p : room.bots.get(id);
     }
 
-    private void applyDamage(Room room, Player target, Player attacker, double rawDmg, String hitKind,
+    private void applyDamage(Room room, Player target, Player attacker, double rawDmg, String hitKind, boolean headshot,
                              JSONObject dir, double knockback, double stunSec, double slowSec,
                              double empSec, double revealSec) throws Exception {
         if (!"playing".equals(room.phase) || !target.alive) return;
@@ -861,7 +876,7 @@ public class EmbeddedServer {
                 .put("attackerName", attacker != null ? attacker.name : "EVICTION ZONE")
                 .put("targetName", target.name).put("damage", Math.round(dmg))
                 .put("hp", Math.round(target.hp)).put("shield", Math.round(target.shield))
-                .put("hitKind", hitKind).put("knockback", knockback)
+                .put("hitKind", hitKind).put("headshot", headshot).put("knockback", knockback)
                 .put("stunSec", stunSec).put("slowSec", slowSec).put("empSec", empSec)
                 .put("revealSec", revealSec).put("ko", ko);
         if (dir != null) ev.put("dir", dir);
@@ -873,7 +888,7 @@ public class EmbeddedServer {
                     .put("attackerId", attacker != null ? attacker.id : JSONObject.NULL)
                     .put("attackerName", attacker != null ? attacker.name : "EVICTION ZONE")
                     .put("attackerTeam", attacker != null ? attacker.team : JSONObject.NULL)
-                    .put("hitKind", hitKind), null);
+                    .put("hitKind", hitKind).put("headshot", headshot), null);
             checkRoundOutcome(room);
         }
     }
@@ -972,7 +987,7 @@ public class EmbeddedServer {
                         for (Player f : room.allFighters()) {
                             if (!f.alive) continue;
                             if (Math.hypot(f.x - room.zoneX, f.z - room.zoneZ) > room.zoneRadius) {
-                                applyDamage(room, f, null, room.zoneDps, "zone", null, 0, 0, 0, 0, 0);
+                                applyDamage(room, f, null, room.zoneDps, "zone", false, null, 0, 0, 0, 0, 0);
                             }
                         }
                         JSONArray respawned = new JSONArray();

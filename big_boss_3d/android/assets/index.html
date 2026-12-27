@@ -3,28 +3,73 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Big Boss — 3D Tactical Arena</title>
+  <title>Big Boss — 3D Tactical Arena v2.0</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='32' rx='28' ry='18' fill='%23f59e0b' stroke='%23fef3c7' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%230284c7'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%2309090b'/%3E%3C/svg%3E" />
-  <meta name="description" content="Play Big Boss 3D: a PUBG-style open-world compound 1v1 and 2v2 arena featuring iconic Bigg Boss legends, powers, famous dialogues, emotes, and Wi-Fi room-code multiplayer." />
-  <link rel="stylesheet" href="/css/style.css?v=2" />
+  <meta name="description" content="Big Boss 3D v2.0: PUBG-style open-world compound 1v1 and 2v2 arena with 8 real-life Bigg Boss legends, powers, famous dialogues, emotes, 3 weapons, sniper scope, grenades, and Wi-Fi room-code multiplayer." />
+  <link rel="stylesheet" href="/css/style.css?v=3" />
 </head>
 <body>
   <canvas id="gameCanvas" aria-label="Big Boss 3D World"></canvas>
 
-  <!-- Subtle edge overlays for damage & zone danger -->
+  <!-- Edge feedback vignettes -->
   <div id="damageVignette" class="vignette damage hidden"></div>
   <div id="zoneVignette" class="vignette zone hidden"></div>
+
+  <!-- AWM-BB 2.8x Mil-Dot Sniper Scope Overlay -->
+  <div id="scopeOverlay" class="scope-overlay hidden" aria-hidden="true">
+    <div class="scope-lens">
+      <div class="scope-line-h"></div>
+      <div class="scope-line-v"></div>
+      <div class="scope-dot"></div>
+      <span class="scope-tag">AWM · 2.8x</span>
+    </div>
+  </div>
+
+  <!-- Floating Damage Popup Layer -->
+  <div id="dmgPopups" class="dmg-popups"></div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="panel modal-card">
+      <div class="modal-head">
+        <h3>SETTINGS</h3>
+        <button id="closeSettingsBtn" class="icon-btn sm">✕</button>
+      </div>
+      <div class="field-group">
+        <label>GRAPHICS QUALITY</label>
+        <div class="segmented three">
+          <button class="seg-btn" data-quality="low">LOW</button>
+          <button class="seg-btn" data-quality="high">HIGH</button>
+          <button class="seg-btn active" data-quality="ultra">ULTRA</button>
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="sensSlider">AIM SENSITIVITY (<span id="sensVal">1.0x</span>)</label>
+        <input id="sensSlider" type="range" min="0.4" max="2.0" step="0.1" value="1.0" />
+      </div>
+      <label class="toggle-line">
+        <input type="checkbox" id="voiceToggle" checked />
+        <span>Speak Character Dialogues (Voice)</span>
+      </label>
+      <div class="field-group">
+        <label for="hostIpInput">CONNECT TO FRIEND'S WI-FI HOST IP (APK-to-APK)</label>
+        <div class="join-row">
+          <input id="hostIpInput" type="text" placeholder="e.g. 192.168.43.1:3000" />
+          <button id="connectHostBtn" class="tiny-btn accent">LINK</button>
+        </div>
+        <button id="resetHostBtn" class="tiny-btn" style="margin-top:6px;width:100%">USE LOCAL HOST</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ========== MAIN LOBBY OVERLAY ========== -->
   <div id="lobbyOverlay" class="screen-overlay">
     <header class="lobby-topbar">
       <div class="brand-lockup">
-        <div class="eye-mark" aria-hidden="true">
-          <div class="eye-iris"></div>
-        </div>
+        <div class="eye-mark" aria-hidden="true"><div class="eye-iris"></div></div>
         <div>
           <h1 class="brand-title">BIG BOSS</h1>
-          <p class="brand-sub">OPEN-WORLD 3D COMPOUND · 1v1 / 2v2</p>
+          <p class="brand-sub">OPEN-WORLD 3D COMPOUND · v2.0 ULTRA</p>
         </div>
       </div>
 
@@ -33,12 +78,12 @@
           <span class="conn-dot"></span>
           <span id="connText">Connecting…</span>
         </div>
+        <button id="openSettingsBtn" class="icon-btn" title="Settings & Direct Host IP">⚙</button>
         <button id="lobbyMuteBtn" class="icon-btn" title="Toggle Sound">🔊</button>
       </div>
     </header>
 
     <main class="lobby-grid">
-      <!-- LEFT PANEL: Play / LAN / Room Code -->
       <section class="panel lobby-left">
         <div class="field-group">
           <label for="playerNameInput">FIGHTER CALLSIGN</label>
@@ -72,12 +117,11 @@
           </div>
           <div id="lanUrlText" class="lan-url">http://localhost:3000</div>
           <div id="publicRoomsList" class="rooms-list">
-            <div class="rooms-empty">No open rooms yet — create one to play with friends on Wi-Fi!</div>
+            <div class="rooms-empty">No open rooms yet — create one to play on Wi-Fi!</div>
           </div>
         </div>
       </section>
 
-      <!-- CENTER: Open window to the live 3D fighter + quick info strip -->
       <section class="lobby-center">
         <div class="showcase-footer">
           <div class="showcase-meta">
@@ -96,11 +140,10 @@
         </div>
       </section>
 
-      <!-- RIGHT PANEL: Character Roster -->
       <aside class="panel lobby-right">
         <div class="panel-heading">
           <span>HOUSEMATES</span>
-          <span class="muted">6 LEGENDS</span>
+          <span class="muted">8 LEGENDS</span>
         </div>
         <div id="characterList" class="char-list"></div>
         <div class="stat-bars" id="charStatBars"></div>
@@ -146,10 +189,8 @@
             <span>Fill empty slots with AI Bots</span>
           </label>
         </div>
-
         <button id="startMatchBtn" class="btn btn-primary btn-lg">START MATCH</button>
         <p id="waitingHint" class="muted center-text">Share the room code or Wi-Fi URL so friends can join immediately.</p>
-
         <div class="chat-box">
           <div id="roomChatLog" class="chat-log"></div>
           <form id="roomChatForm" class="chat-form">
@@ -171,27 +212,33 @@
 
   <!-- ========== IN-GAME TACTICAL HUD ========== -->
   <div id="hudOverlay" class="hud-overlay hidden">
-    <!-- Top bar: Score + Compass + Zone -->
     <div class="hud-top">
       <div class="score-pill">
         <span class="team-score blue"><b id="hudBlueScore">0</b> BLUE</span>
         <span class="round-chip" id="hudRound">R1</span>
         <span class="team-score red">RED <b id="hudRedScore">0</b></span>
       </div>
-
       <div class="compass-bar">
-        <div id="compassTrack" class="compass-track">N</div>
+        <div id="compassTrack" class="compass-track">N 0°</div>
       </div>
-
       <div class="hud-top-right">
         <div class="zone-chip" id="hudZoneTimer">ZONE 16s</div>
+        <button id="hudSettingsBtn" class="icon-btn sm" title="Settings">⚙</button>
         <button id="hudMuteBtn" class="icon-btn sm" title="Mute">🔊</button>
         <button id="hudLeaveBtn" class="icon-btn sm" title="Leave Match">✕</button>
       </div>
     </div>
 
-    <!-- Kill feed -->
     <div id="killFeed" class="kill-feed"></div>
+
+    <!-- Live TAB Scoreboard -->
+    <div id="scoreboardPanel" class="scoreboard-panel hidden">
+      <div class="sb-title">MATCH SCOREBOARD (TAB)</div>
+      <table class="sb-table">
+        <thead><tr><th>FIGHTER</th><th>TEAM</th><th>K</th><th>D</th><th>DMG</th></tr></thead>
+        <tbody id="scoreboardBody"></tbody>
+      </table>
+    </div>
 
     <!-- Crosshair & Hitmarker -->
     <div id="crosshair" class="crosshair">
@@ -209,14 +256,29 @@
       <span id="toastLine">“Dialogue”</span>
     </div>
 
-    <!-- Bottom-left Minimap -->
+    <!-- Minimap -->
     <div class="minimap-wrap">
       <canvas id="minimapCanvas" width="156" height="156"></canvas>
       <span id="minimapRoomCode" class="minimap-code">ROOM ----</span>
     </div>
 
-    <!-- Bottom-center Vitals & Ability Slots -->
+    <!-- Bottom-center Vitals, Weapon Loadout & Abilities -->
     <div class="hud-vitals">
+      <div class="weapon-strip">
+        <button class="weapon-slot active" data-weapon="m416"><kbd>1</kbd><span>M416</span></button>
+        <button class="weapon-slot" data-weapon="awm"><kbd>2</kbd><span>AWM</span></button>
+        <button class="weapon-slot" data-weapon="s12k"><kbd>3</kbd><span>S12K</span></button>
+        <div class="ammo-box">
+          <strong id="hudAmmo">30</strong><span id="hudMag">/30</span>
+        </div>
+        <button id="btnGrenade" class="grenade-chip" title="Throw Frag Grenade (G)">💣 <b id="hudGrenades">2</b></button>
+      </div>
+
+      <div id="reloadBarWrap" class="reload-bar hidden">
+        <div id="reloadBarFill" class="reload-fill"></div>
+        <span>RELOADING…</span>
+      </div>
+
       <div class="bars-row">
         <div class="vital-bar hp">
           <div id="hudHpFill" class="vital-fill" style="width: 100%"></div>
@@ -229,44 +291,34 @@
       </div>
 
       <div class="ability-row">
-        <button id="btnActionFire" class="ability-slot">
-          <kbd>LMB</kbd>
-          <span>FIRE</span>
-        </button>
+        <button id="btnActionFire" class="ability-slot"><kbd>LMB</kbd><span>FIRE</span></button>
         <button id="btnActionPower" class="ability-slot power">
-          <kbd>Q</kbd>
-          <span id="hudPowerLabel">POWER</span>
+          <kbd>Q</kbd><span id="hudPowerLabel">POWER</span>
           <em id="hudPowerCd" class="cd-badge hidden">0</em>
         </button>
-        <button id="btnActionDialogue" class="ability-slot">
-          <kbd>E</kbd>
-          <span>DIALOGUE</span>
-        </button>
-        <button id="btnActionEmote" class="ability-slot">
-          <kbd>F</kbd>
-          <span>EMOTE</span>
-        </button>
+        <button id="btnActionDialogue" class="ability-slot"><kbd>E</kbd><span>DIALOGUE</span></button>
+        <button id="btnActionEmote" class="ability-slot"><kbd>F</kbd><span>EMOTE</span></button>
       </div>
-      <div class="controls-hint">WASD Move · SHIFT Sprint · SPACE Jump · C Crouch · Click to Lock Aim (or Drag)</div>
+      <div class="controls-hint">WASD Move · 1/2/3 Weapons · RMB Scope · R Reload · G Grenade · Q Power · E Quote · F Emote · TAB Board</div>
     </div>
 
-    <!-- Mobile Touch Controls (auto-shown on touch devices) -->
+    <!-- Mobile Touch Controls -->
     <div id="touchControls" class="touch-controls hidden">
       <div id="touchJoyZone" class="touch-joy-zone">
-        <div id="touchJoyBase" class="touch-joy-base">
-          <div id="touchJoyKnob" class="touch-joy-knob"></div>
-        </div>
+        <div id="touchJoyBase" class="touch-joy-base"><div id="touchJoyKnob" class="touch-joy-knob"></div></div>
       </div>
       <div id="touchLookZone" class="touch-look-zone"></div>
       <div class="touch-buttons">
-        <button id="touchFireBtn" class="touch-btn fire">FIRE</button>
+        <button id="touchScopeBtn" class="touch-btn">ADS</button>
+        <button id="touchGrenadeBtn" class="touch-btn">💣</button>
         <button id="touchPowerBtn" class="touch-btn power">PWR</button>
-        <button id="touchEmoteBtn" class="touch-btn">EMOTE</button>
+        <button id="touchFireBtn" class="touch-btn fire">FIRE</button>
         <button id="touchDialogueBtn" class="touch-btn">QUOTE</button>
+        <button id="touchEmoteBtn" class="touch-btn">EMOTE</button>
       </div>
     </div>
 
-    <!-- Center Announcement / Countdown / Round Over / Victory -->
+    <!-- Center Banner -->
     <div id="centerBanner" class="center-banner hidden">
       <h2 id="bannerTitle">3</h2>
       <p id="bannerSub">GET READY</p>
@@ -277,6 +329,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/main.js"></script>
+  <script type="module" src="/js/main.js?v=3"></script>
 </body>
 </html>
