@@ -4,7 +4,10 @@ A native Android ring-out arcade game built with **Flutter** and the **Flame 2D*
 
 ## Download APK
 
-Grab the installable Android APK (`arm64-v8a`, `armeabi-v7a`, `x86_64`) from the [Releases](https://github.com/SarthakGawande25/BigBoss-Task-Clash/releases) page, or build it yourself from source.
+Grab the installable Android APK (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `44.0 MB`) directly here:
+[BiggBoss-Task-Clash-v1.0.0.apk](https://github.com/SarthakGawande25/BigBoss-Task-Clash/raw/main/releases/BiggBoss-Task-Clash-v1.0.0.apk)
+
+Or build it yourself from source below.
 
 ## Features
 
