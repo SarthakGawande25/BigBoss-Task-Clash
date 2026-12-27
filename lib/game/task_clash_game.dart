@@ -1,8 +1,10 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../audio/sound_manager.dart';
 import '../models/fighter_profile.dart';
 import '../models/game_config.dart';
 import '../net/lan_multiplayer.dart';
@@ -42,6 +44,7 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
   static const double knockOutBuffer = FighterEntity.baseRadius * 0.42;
 
   late final ArenaRenderer _arenaRenderer;
+  ui.Image? _backdropImage;
   final ParticleFxManager _particles = ParticleFxManager();
   final List<ShockwaveFx> _shockwaves = [];
   final List<FloatingCallout> _callouts = [];
@@ -50,7 +53,6 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
 
   final MatchStats stats = MatchStats();
 
-  // Notifiers consumed by Flutter overlays
   final ValueNotifier<MatchPhase> phaseNotifier = ValueNotifier(MatchPhase.countdown);
   final ValueNotifier<int> blueScoreNotifier = ValueNotifier(0);
   final ValueNotifier<int> redScoreNotifier = ValueNotifier(0);
@@ -58,25 +60,27 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
   final ValueNotifier<String> bannerNotifier = ValueNotifier('3');
   final ValueNotifier<Color> bannerColorNotifier = ValueNotifier(const Color(0xFFFFD64D));
   final ValueNotifier<bool> hapticsNotifier;
+  final ValueNotifier<bool> sfxNotifier;
+  final ValueNotifier<bool> voiceNotifier;
   final ValueNotifier<String?> disconnectMessageNotifier = ValueNotifier(null);
 
   // Controls
   FloatingJoystickZone? _p1Joystick;
   ActionCircleButton? _p1ShoveBtn;
   ActionCircleButton? _p1PowerBtn;
+  ActionCircleButton? _p1UltBtn;
 
   FloatingJoystickZone? _p2Joystick;
   ActionCircleButton? _p2ShoveBtn;
   ActionCircleButton? _p2PowerBtn;
+  ActionCircleButton? _p2UltBtn;
 
-  // Remote client input buffer (used on LAN host)
   final Vector2 _remoteInput = Vector2.zero();
   double _netSyncAccum = 0;
+  int _lastCountdownTick = 4;
 
-  // Keyboard fallback state
   final Set<LogicalKeyboardKey> _pressedKeys = {};
 
-  // Timing & juice
   double _worldTime = 0;
   double _phaseTimer = 0;
   double _hitstopTimer = 0;
@@ -86,7 +90,6 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
   MatchPhase _phase = MatchPhase.countdown;
   MatchPhase _resumePhase = MatchPhase.playing;
 
-  // Computed screen transform for arena centered at (0, 0)
   Offset _arenaScreenCenter = Offset.zero;
   double _arenaScale = 1.0;
   bool _controlsReady = false;
@@ -95,7 +98,11 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     required this.config,
     required this.onExitHome,
     this.lanSession,
-  }) : hapticsNotifier = ValueNotifier(config.hapticsEnabled) {
+  })  : hapticsNotifier = ValueNotifier(config.hapticsEnabled),
+        sfxNotifier = ValueNotifier(config.sfxEnabled),
+        voiceNotifier = ValueNotifier(config.voiceEnabled) {
+    SoundManager.sfxEnabled = config.sfxEnabled;
+    SoundManager.voiceEnabled = config.voiceEnabled;
     _arenaRenderer = ArenaRenderer(arenaRadius: arenaRadius);
   }
 
@@ -103,12 +110,12 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
   bool get isLan => config.controlScheme == ControlScheme.lanMultiplayer && lanSession != null;
   bool get isLanHost => isLan && config.networkRole == NetworkRole.host;
   bool get isLanClient => isLan && config.networkRole == NetworkRole.client;
-
   int get localPlayerSlot => isLanClient ? 1 : 0;
 
   @override
   Future<void> onLoad() async {
     await super.onLoad();
+    _loadBackdropImage();
     _buildControls();
     _spawnRoster();
     if (isLanClient) {
@@ -120,7 +127,17 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     }
   }
 
-  /// Called by the shell when a LAN message arrives.
+  Future<void> _loadBackdropImage() async {
+    try {
+      final data = await rootBundle.load('assets/images/garden_stage_bg.jpg');
+      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+      final frame = await codec.getNextFrame();
+      _backdropImage = frame.image;
+    } catch (_) {
+      // Safe fallback gradient in headless tests or missing codec
+    }
+  }
+
   void handleNetworkMessage(Map<String, dynamic> msg) {
     final type = msg['t'] as String?;
     if (type == null) return;
@@ -132,11 +149,12 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
             ((msg['x'] as num?) ?? 0).toDouble().clamp(-1.0, 1.0),
             ((msg['y'] as num?) ?? 0).toDouble().clamp(-1.0, 1.0),
           );
-          if (msg['s'] == true) _triggerHumanAction(1, isPower: false, fromRemote: true);
-          if (msg['p'] == true) _triggerHumanAction(1, isPower: true, fromRemote: true);
+          if (msg['s'] == true) _triggerHumanAction(1, action: 0, fromRemote: true);
+          if (msg['p'] == true) _triggerHumanAction(1, action: 1, fromRemote: true);
+          if (msg['u'] == true) _triggerHumanAction(1, action: 2, fromRemote: true);
           break;
         case 'em':
-          final id = (msg['id'] as String?) ?? 'gg';
+          final id = (msg['id'] as String?) ?? 'systumm';
           _showEmoteLocal(1, id);
           break;
         case 'rematch':
@@ -156,7 +174,7 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
           break;
         case 'em':
           final slot = (msg['slot'] as int?) ?? 0;
-          final id = (msg['id'] as String?) ?? 'gg';
+          final id = (msg['id'] as String?) ?? 'systumm';
           _showEmoteLocal(slot, id);
           break;
       }
@@ -174,11 +192,8 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
 
     final p1Profile = FighterProfile.byId(config.p1ProfileId);
     final p2Profile = FighterProfile.byId(config.p2ProfileId);
-
     final localProfile = isLanClient ? p2Profile : p1Profile;
-    final localTeam = isLanClient
-        ? TeamSide.red
-        : (isSplit2P ? TeamSide.blue : config.p1Team);
+    final localTeam = isLanClient ? TeamSide.red : (isSplit2P ? TeamSide.blue : config.p1Team);
 
     _p1Joystick = FloatingJoystickZone(
       color: localTeam.glow,
@@ -188,7 +203,7 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
       kind: ActionButtonKind.shove,
       color: const Color(0xFF42F5FF),
       label: 'SHOVE',
-      onPressed: () => _handleLocalAction(isPower: false),
+      onPressed: () => _handleLocalAction(action: 0),
       readyFractionProvider: () => _humanBySlot(localPlayerSlot)?.shoveReadyFraction ?? 0,
       remainingSecondsProvider: () => _humanBySlot(localPlayerSlot)?.shoveTimer ?? 0,
     );
@@ -196,25 +211,31 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
       kind: ActionButtonKind.micDrop,
       color: localProfile.accent,
       label: localProfile.powerShort,
-      onPressed: () => _handleLocalAction(isPower: true),
+      onPressed: () => _handleLocalAction(action: 1),
       readyFractionProvider: () => _humanBySlot(localPlayerSlot)?.powerReadyFraction ?? 0,
       remainingSecondsProvider: () => _humanBySlot(localPlayerSlot)?.powerTimer ?? 0,
+    );
+    _p1UltBtn = ActionCircleButton(
+      kind: ActionButtonKind.ultimate,
+      color: const Color(0xFFFFD84D),
+      label: localProfile.ultShort,
+      onPressed: () => _handleLocalAction(action: 2),
+      readyFractionProvider: () => _humanBySlot(localPlayerSlot)?.ultReadyFraction ?? 0,
+      remainingSecondsProvider: () => _humanBySlot(localPlayerSlot)?.ultTimer ?? 0,
     );
 
     add(_p1Joystick!);
     add(_p1ShoveBtn!);
     add(_p1PowerBtn!);
+    add(_p1UltBtn!);
 
     if (isSplit2P) {
-      _p2Joystick = FloatingJoystickZone(
-        color: TeamSide.red.glow,
-        badgeLabel: 'P2 MOVE',
-      );
+      _p2Joystick = FloatingJoystickZone(color: TeamSide.red.glow, badgeLabel: 'P2 MOVE');
       _p2ShoveBtn = ActionCircleButton(
         kind: ActionButtonKind.shove,
         color: const Color(0xFFFF7A91),
         label: 'SHOVE',
-        onPressed: () => _triggerHumanAction(1, isPower: false),
+        onPressed: () => _triggerHumanAction(1, action: 0),
         readyFractionProvider: () => _humanBySlot(1)?.shoveReadyFraction ?? 0,
         remainingSecondsProvider: () => _humanBySlot(1)?.shoveTimer ?? 0,
       );
@@ -222,20 +243,28 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
         kind: ActionButtonKind.micDrop,
         color: p2Profile.accent,
         label: p2Profile.powerShort,
-        onPressed: () => _triggerHumanAction(1, isPower: true),
+        onPressed: () => _triggerHumanAction(1, action: 1),
         readyFractionProvider: () => _humanBySlot(1)?.powerReadyFraction ?? 0,
         remainingSecondsProvider: () => _humanBySlot(1)?.powerTimer ?? 0,
       );
-
+      _p2UltBtn = ActionCircleButton(
+        kind: ActionButtonKind.ultimate,
+        color: const Color(0xFFFFD84D),
+        label: p2Profile.ultShort,
+        onPressed: () => _triggerHumanAction(1, action: 2),
+        readyFractionProvider: () => _humanBySlot(1)?.ultReadyFraction ?? 0,
+        remainingSecondsProvider: () => _humanBySlot(1)?.ultTimer ?? 0,
+      );
       add(_p2Joystick!);
       add(_p2ShoveBtn!);
       add(_p2PowerBtn!);
+      add(_p2UltBtn!);
     }
 
     _layoutArenaAndControls();
   }
 
-  void _handleLocalAction({required bool isPower}) {
+  void _handleLocalAction({required int action}) {
     if (isLanClient) {
       if (_phase != MatchPhase.playing) return;
       final input = _combinedLocalInput(0);
@@ -243,19 +272,29 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
         't': 'in',
         'x': double.parse(input.x.toStringAsFixed(3)),
         'y': double.parse(input.y.toStringAsFixed(3)),
-        's': !isPower,
-        'p': isPower,
+        's': action == 0,
+        'p': action == 1,
+        'u': action == 2,
       });
       if (hapticsNotifier.value) HapticFeedback.lightImpact();
       return;
     }
-    _triggerHumanAction(0, isPower: isPower);
+    _triggerHumanAction(0, action: action);
   }
 
-  /// Sends a live quick-emote reaction above the player's fighter!
   void sendEmote(String emoteId, {int? slotOverride}) {
     final slot = slotOverride ?? localPlayerSlot;
     _showEmoteLocal(slot, emoteId);
+    final emote = QuickEmote.byId(emoteId);
+    final f = _humanBySlot(slot);
+    if (f != null) {
+      SoundManager.speak(
+        emote.label,
+        pitch: f.profile.voicePitch,
+        rate: f.profile.voiceRate,
+        force: true,
+      );
+    }
     stats.emotesSent++;
     if (hapticsNotifier.value) HapticFeedback.selectionClick();
     if (isLan) {
@@ -278,11 +317,11 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
   void _layoutArenaAndControls() {
     if (!hasLayout || size.x <= 0 || size.y <= 0) return;
 
-    final maxArenaW = isSplit2P ? size.x * 0.48 : size.x * 0.58;
-    final maxArenaH = size.y * 0.72;
+    final maxArenaW = isSplit2P ? size.x * 0.48 : size.x * 0.56;
+    final maxArenaH = size.y * 0.80;
     final diameter = arenaRadius * 2 + 34;
     _arenaScale = (math.min(maxArenaW, maxArenaH) / diameter).clamp(0.45, 2.2);
-    _arenaScreenCenter = Offset(size.x * 0.5, size.y * 0.53);
+    _arenaScreenCenter = Offset(size.x * 0.5, size.y * 0.54);
 
     if (!_controlsReady) return;
 
@@ -291,62 +330,61 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     final topPad = h * 0.14;
 
     if (!isSplit2P) {
-      final joyR = (h * 0.145).clamp(40.0, 62.0);
-      final zoneW = w * 0.44;
+      final joyR = (h * 0.142).clamp(38.0, 60.0);
+      final zoneW = w * 0.42;
       final zoneH = h - topPad;
       _p1Joystick?.layoutZone(
         zonePos: Vector2(0, topPad),
         zoneSize: Vector2(zoneW, zoneH),
-        restingCenterLocal: Vector2(w * 0.14, zoneH * 0.66),
+        restingCenterLocal: Vector2(w * 0.135, zoneH * 0.65),
         radius: joyR,
       );
 
-      final shoveR = (h * 0.132).clamp(38.0, 56.0);
-      final micR = (h * 0.118).clamp(33.0, 50.0);
-      _p1ShoveBtn?.layoutButton(
-        center: Vector2(w - shoveR - math.max(22, w * 0.045), h - shoveR - math.max(22, h * 0.065)),
-        newRadius: shoveR,
-      );
+      // Ergonomic right-thumb 3-button arc: SHOVE (big bottom-right), PWR (left), ULT (top)
+      final shoveR = (h * 0.128).clamp(35.0, 54.0);
+      final subR = (h * 0.100).clamp(28.0, 44.0);
+      final rightX = w - shoveR - math.max(18, w * 0.036);
+      final bottomY = h - shoveR - math.max(20, h * 0.06);
+
+      _p1ShoveBtn?.layoutButton(center: Vector2(rightX, bottomY), newRadius: shoveR);
       _p1PowerBtn?.layoutButton(
-        center: Vector2(w - shoveR * 2.55 - math.max(26, w * 0.048), h - micR - math.max(18, h * 0.055)),
-        newRadius: micR,
+        center: Vector2(rightX - shoveR * 2.02, bottomY + shoveR * 0.10),
+        newRadius: subR,
+      );
+      _p1UltBtn?.layoutButton(
+        center: Vector2(rightX - shoveR * 0.42, bottomY - shoveR * 2.02),
+        newRadius: subR,
       );
     } else {
-      final joyR = (h * 0.128).clamp(34.0, 52.0);
-      final btnR = (h * 0.105).clamp(29.0, 44.0);
+      final joyR = (h * 0.122).clamp(32.0, 50.0);
+      final btnR = (h * 0.086).clamp(24.0, 38.0);
       final sideW = (w * 0.255).clamp(150.0, 290.0);
-      final joyTop = h * 0.40;
+      final joyTop = h * 0.42;
       final joyH = h - joyTop;
+      final btnY = h * 0.27;
+      final gap = btnR * 2.22;
 
+      // P1 Left edge
       _p1Joystick?.layoutZone(
         zonePos: Vector2(0, joyTop),
         zoneSize: Vector2(sideW, joyH),
         restingCenterLocal: Vector2(sideW * 0.48, joyH * 0.54),
         radius: joyR,
       );
-      _p1ShoveBtn?.layoutButton(
-        center: Vector2(btnR + math.max(14, w * 0.02), h * 0.28),
-        newRadius: btnR,
-      );
-      _p1PowerBtn?.layoutButton(
-        center: Vector2(btnR * 3.1 + math.max(18, w * 0.026), h * 0.28),
-        newRadius: btnR * 0.94,
-      );
+      _p1ShoveBtn?.layoutButton(center: Vector2(btnR + 12, btnY), newRadius: btnR);
+      _p1PowerBtn?.layoutButton(center: Vector2(btnR + 12 + gap, btnY), newRadius: btnR);
+      _p1UltBtn?.layoutButton(center: Vector2(btnR + 12 + gap * 2, btnY), newRadius: btnR);
 
+      // P2 Right edge
       _p2Joystick?.layoutZone(
         zonePos: Vector2(w - sideW, joyTop),
         zoneSize: Vector2(sideW, joyH),
         restingCenterLocal: Vector2(sideW * 0.52, joyH * 0.54),
         radius: joyR,
       );
-      _p2ShoveBtn?.layoutButton(
-        center: Vector2(w - btnR - math.max(14, w * 0.02), h * 0.28),
-        newRadius: btnR,
-      );
-      _p2PowerBtn?.layoutButton(
-        center: Vector2(w - btnR * 3.1 - math.max(18, w * 0.026), h * 0.28),
-        newRadius: btnR * 0.94,
-      );
+      _p2ShoveBtn?.layoutButton(center: Vector2(w - btnR - 12, btnY), newRadius: btnR);
+      _p2PowerBtn?.layoutButton(center: Vector2(w - btnR - 12 - gap, btnY), newRadius: btnR);
+      _p2UltBtn?.layoutButton(center: Vector2(w - btnR - 12 - gap * 2, btnY), newRadius: btnR);
     }
   }
 
@@ -355,8 +393,21 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     if (hapticsNotifier.value) HapticFeedback.selectionClick();
   }
 
+  void toggleSfx() {
+    sfxNotifier.value = !sfxNotifier.value;
+    SoundManager.sfxEnabled = sfxNotifier.value;
+    if (sfxNotifier.value) SoundManager.playSfx('tap');
+  }
+
+  void toggleVoice() {
+    voiceNotifier.value = !voiceNotifier.value;
+    SoundManager.voiceEnabled = voiceNotifier.value;
+    if (!voiceNotifier.value) SoundManager.stopVoice();
+  }
+
   void togglePause() {
     if (_phase == MatchPhase.matchOver || isLanClient) return;
+    SoundManager.playSfx('tap');
     if (_phase == MatchPhase.paused) {
       _setPhase(_resumePhase);
     } else {
@@ -382,7 +433,6 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
   void _spawnRoster() {
     fighters.clear();
     final usedIds = <String>{};
-
     final p1Team = (isSplit2P || isLan) ? TeamSide.blue : config.p1Team;
     final p1Profile = FighterProfile.byId(config.p1ProfileId);
     usedIds.add(p1Profile.id);
@@ -435,7 +485,6 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
           isHuman: false,
         ),
       );
-
       final rival2Profile = _pickBotProfile(usedIds);
       fighters.add(
         FighterEntity(
@@ -469,6 +518,7 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     _magnetPulses.clear();
     _hitstopTimer = 0;
     _shakeTimer = 0;
+    _lastCountdownTick = 4;
     roundNotifier.value = stats.roundNumber;
 
     final blues = fighters.where((f) => f.team == TeamSide.blue).toList();
@@ -483,7 +533,21 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
       reds[i].resetForRound(Vector2(108, yOffset), Vector2(-1, 0));
     }
 
-    _phaseTimer = 2.2;
+    // Round 1 intro spoken dialogue!
+    if (stats.roundNumber == 1) {
+      final p1 = _humanBySlot(localPlayerSlot);
+      if (p1 != null) {
+        p1.showDialogue(p1.profile.introLine);
+        SoundManager.speak(
+          p1.profile.introLine,
+          pitch: p1.profile.voicePitch,
+          rate: p1.profile.voiceRate,
+          force: true,
+        );
+      }
+    }
+
+    _phaseTimer = 2.25;
     bannerNotifier.value = '3';
     bannerColorNotifier.value = const Color(0xFFFFD64D);
     _setPhase(MatchPhase.countdown);
@@ -501,14 +565,20 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     return null;
   }
 
-  void _triggerHumanAction(int slot, {required bool isPower, bool fromRemote = false}) {
+  void _triggerHumanAction(int slot, {required int action, bool fromRemote = false}) {
     if (_phase != MatchPhase.playing) return;
     final f = _humanBySlot(slot);
     if (f == null || !f.isActive) return;
-    if (isPower) {
-      _trySpecialPower(f);
-    } else {
-      _tryShoveDash(f, haptic: !fromRemote);
+    switch (action) {
+      case 0:
+        _tryShoveDash(f, haptic: !fromRemote);
+        break;
+      case 1:
+        _tryPowerAbility(f, isUlt: false);
+        break;
+      case 2:
+        _tryPowerAbility(f, isUlt: true);
+        break;
     }
   }
 
@@ -519,88 +589,154 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     f.dashTimer = 0.22;
     f.shoveTimer = f.profile.shoveCooldown;
     f.dashHitIds.clear();
+    f.squash(1.24, 0.80);
+    f.hop(85);
+    SoundManager.playSfx('shove', volume: 0.72);
     if (f.isHuman && haptic && hapticsNotifier.value) {
       HapticFeedback.lightImpact();
     }
     for (int i = 0; i < 6; i++) {
-      _particles.spawnDashTrail(f.position.x, f.position.y, dir.x, dir.y, f.team.glow);
+      _particles.spawnDashTrail(f.position.x, f.position.y * ArenaRenderer.perspectiveY, dir.x, dir.y, f.team.glow);
     }
   }
 
-  void _trySpecialPower(FighterEntity f) {
-    if (!f.canPower) return;
-    f.powerTimer = f.profile.powerCooldown;
-    stats.powersUsed++;
+  void _tryPowerAbility(FighterEntity f, {required bool isUlt}) {
+    if (isUlt ? !f.canUlt : !f.canPower) return;
 
     final p = f.profile;
+    final powerKind = isUlt ? p.ultimatePower : p.specialPower;
+    final powerName = isUlt ? p.ultName : p.powerName;
+    final radius = isUlt ? p.ultRadius : p.powerRadius;
+    final force = isUlt ? p.ultForce : p.powerForce;
+    final color = isUlt ? const Color(0xFFFFD84D) : p.accent;
+    final dialogue = isUlt ? p.ultLine : p.powerLine;
+
+    if (isUlt) {
+      f.ultTimer = p.ultCooldown;
+      stats.ultimatesUsed++;
+      f.hop(150);
+    } else {
+      f.powerTimer = p.powerCooldown;
+      stats.powersUsed++;
+      f.hop(105);
+    }
+    f.squash(1.20, 0.84);
+    f.showDialogue(dialogue, color: color);
+
+    // Distinct SFX & voice line
+    switch (powerKind) {
+      case SpecialPower.bassDrop:
+      case SpecialPower.dripNova:
+      case SpecialPower.systummSlam:
+      case SpecialPower.ironBhai:
+        SoundManager.playSfx('power_bass', volume: 0.95);
+        break;
+      case SpecialPower.clutchEmp:
+      case SpecialPower.sniperSnap:
+      case SpecialPower.roastWave:
+      case SpecialPower.shayariFreeze:
+        SoundManager.playSfx('power_emp', volume: 0.88);
+        break;
+      default:
+        SoundManager.playSfx('power_magnet', volume: 0.86);
+    }
+    if (f.isHuman || isUlt) {
+      SoundManager.speak(dialogue, pitch: p.voicePitch, rate: p.voiceRate, force: isUlt);
+    }
+
     final facingAngle = math.atan2(f.facing.y, f.facing.x);
     final dirFacing = f.facing.length2 > 0.001 ? f.facing.normalized() : Vector2(1, 0);
 
-    _emitShockwave(f.position.x, f.position.y, p.powerRadius, p.accent, p.specialPower, facingAngle);
-    _emitCallout('${p.powerName}!', f.position.x, f.position.y - 34, p.accent, 0.96);
+    _emitShockwave(f.position.x, f.position.y, radius, color, powerKind, facingAngle);
+    _emitCallout('$powerName!', f.position.x, f.position.y * ArenaRenderer.perspectiveY - 40, color, isUlt ? 1.12 : 0.96);
 
     bool hitAnyone = false;
 
-    switch (p.specialPower) {
+    switch (powerKind) {
       case SpecialPower.clutchEmp:
-        // ScoutOP: sharp radial EMP blast that slows & disrupts hit rivals
+      case SpecialPower.shayariFreeze:
         for (final other in fighters) {
-          if (!other.isActive || other.id == f.id || other.team == f.team) continue;
+          if (!other.isActive || other.team == f.team) continue;
           final diff = other.position - f.position;
           final dist = diff.length;
-          if (dist <= p.powerRadius + other.radius) {
+          if (dist <= radius + other.radius) {
             final dir = dist > 0.001 ? diff / dist : Vector2(1, 0);
-            _applyKnockback(other, dir, p.powerForce * 0.85, stunSlow: 1.75);
-            _emitSparks(other.position.x, other.position.y, p.accent, 12, 1.15);
+            _applyKnockback(other, dir, force * 0.88, stunSlow: isUlt ? 2.4 : 1.75);
+            _emitSparks(other.position.x, other.position.y, color, 12, 1.2);
             hitAnyone = true;
           }
         }
         break;
 
-      case SpecialPower.bassDrop:
-        // MC Stan: massive double shockwave blast for dramatic ring-outs
+      case SpecialPower.sniperSnap:
+        f.dashTimer = 0.28;
+        f.dashHitIds.clear();
+        f.velocity.setFrom(dirFacing * (p.dashSpeed * 1.28));
         for (final other in fighters) {
-          if (!other.isActive || other.id == f.id || other.team == f.team) continue;
+          if (!other.isActive || other.team == f.team) continue;
           final diff = other.position - f.position;
           final dist = diff.length;
-          if (dist <= p.powerRadius + other.radius) {
+          if (dist <= radius + other.radius && dist > 0.5) {
+            final dir = diff / dist;
+            if (dir.dot(dirFacing) >= 0.45) {
+              _applyKnockback(other, dirFacing, force, stunSlow: 2.0);
+              _emitSparks(other.position.x, other.position.y, color, 16, 1.35);
+              hitAnyone = true;
+            }
+          }
+        }
+        break;
+
+      case SpecialPower.bassDrop:
+      case SpecialPower.dripNova:
+      case SpecialPower.divaFlash:
+        for (final other in fighters) {
+          if (!other.isActive || other.team == f.team) continue;
+          final diff = other.position - f.position;
+          final dist = diff.length;
+          if (dist <= radius + other.radius) {
             final dir = dist > 0.001 ? diff / dist : Vector2(1, 0);
-            final falloff = (1.0 - (dist / (p.powerRadius + other.radius)) * 0.35).clamp(0.60, 1.0);
-            _applyKnockback(other, dir, p.powerForce * falloff);
-            _emitSparks(other.position.x, other.position.y, p.accent, 14, 1.3);
+            final falloff = (1.0 - (dist / (radius + other.radius)) * 0.32).clamp(0.65, 1.0);
+            _applyKnockback(other, dir, force * falloff);
+            _emitSparks(other.position.x, other.position.y, color, isUlt ? 18 : 14, isUlt ? 1.45 : 1.25);
             hitAnyone = true;
           }
         }
         break;
 
       case SpecialPower.cipherRush:
-        // Yung Dsa: blazing armored dash surge knocking aside everyone in radius
-        f.armorTimer = 0.85;
+      case SpecialPower.puneStorm:
+      case SpecialPower.turboBounce:
+      case SpecialPower.rocketBarrage:
+        f.armorTimer = isUlt ? 1.25 : 0.85;
         f.dashTimer = 0.30;
         f.dashHitIds.clear();
-        f.velocity.setFrom(dirFacing * (p.dashSpeed * 1.12));
+        f.velocity.setFrom(dirFacing * (p.dashSpeed * (isUlt ? 1.22 : 1.12)));
+        if (powerKind == SpecialPower.rocketBarrage) {
+          f.shoveTimer = 0; // Reset shove immediately!
+        }
         for (final other in fighters) {
-          if (!other.isActive || other.id == f.id || other.team == f.team) continue;
+          if (!other.isActive || other.team == f.team) continue;
           final diff = other.position - f.position;
           final dist = diff.length;
-          if (dist <= p.powerRadius + other.radius) {
+          if (dist <= radius + other.radius) {
             final dir = dist > 0.001 ? diff / dist : dirFacing;
-            _applyKnockback(other, dir, p.powerForce * 0.9);
-            _emitSparks(other.position.x, other.position.y, p.accent, 10, 1.15);
+            _applyKnockback(other, dir, force * 0.92);
+            _emitSparks(other.position.x, other.position.y, color, 12, 1.25);
             hitAnyone = true;
           }
         }
         break;
 
       case SpecialPower.magnetCharm:
-        // Qazi: pulls rivals in, then 0.28s later flings them explosively outward!
+      case SpecialPower.trophyFlare:
         for (final other in fighters) {
-          if (!other.isActive || other.id == f.id || other.team == f.team) continue;
+          if (!other.isActive || other.team == f.team) continue;
           final diff = f.position - other.position;
           final dist = diff.length;
-          if (dist <= p.powerRadius + other.radius) {
+          if (dist <= radius + other.radius) {
             final dirToSelf = dist > 0.001 ? diff / dist : Vector2(1, 0);
-            _applyKnockback(other, dirToSelf, 265);
+            _applyKnockback(other, dirToSelf, isUlt ? 310 : 265);
             hitAnyone = true;
           }
         }
@@ -609,24 +745,23 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
             owner: f,
             x: f.position.x,
             y: f.position.y,
-            radius: p.powerRadius * 0.92,
-            force: p.powerForce,
+            radius: radius * 0.95,
+            force: force,
           ),
         );
         break;
 
       case SpecialPower.roastWave:
-        // Munawar: long directional forward cone shockwave + slow
         for (final other in fighters) {
-          if (!other.isActive || other.id == f.id || other.team == f.team) continue;
+          if (!other.isActive || other.team == f.team) continue;
           final diff = other.position - f.position;
           final dist = diff.length;
-          if (dist <= p.powerRadius + other.radius && dist > 0.5) {
+          if (dist <= radius + other.radius && dist > 0.5) {
             final dir = diff / dist;
             if (dir.dot(dirFacing) >= 0.42) {
-              _applyKnockback(other, dir, p.powerForce, stunSlow: 1.35);
-              _emitCallout('ROASTED!', other.position.x, other.position.y - 26, p.accent, 0.9);
-              _emitSparks(other.position.x, other.position.y, p.accent, 10, 1.1);
+              _applyKnockback(other, dir, force, stunSlow: 1.4);
+              _emitCallout('ROASTED!', other.position.x, other.position.y * ArenaRenderer.perspectiveY - 26, color, 0.9);
+              _emitSparks(other.position.x, other.position.y, color, 10, 1.1);
               hitAnyone = true;
             }
           }
@@ -634,52 +769,37 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
         break;
 
       case SpecialPower.systummSlam:
-        // Elvish: heavy seismic slam + brief knockback immunity shield
-        f.armorTimer = 1.45;
+      case SpecialPower.ironBhai:
+        f.armorTimer = isUlt ? 2.1 : 1.45;
+        if (isUlt) {
+          f.dashTimer = 0.30;
+          f.velocity.setFrom(dirFacing * (p.dashSpeed * 1.15));
+        }
         for (final other in fighters) {
-          if (!other.isActive || other.id == f.id || other.team == f.team) continue;
+          if (!other.isActive || other.team == f.team) continue;
           final diff = other.position - f.position;
           final dist = diff.length;
-          if (dist <= p.powerRadius + other.radius) {
+          if (dist <= radius + other.radius) {
             final dir = dist > 0.001 ? diff / dist : Vector2(1, 0);
-            _applyKnockback(other, dir, p.powerForce);
-            _emitSparks(other.position.x, other.position.y, p.accent, 14, 1.25);
+            _applyKnockback(other, dir, force);
+            _emitSparks(other.position.x, other.position.y, color, 16, 1.35);
             hitAnyone = true;
           }
         }
         break;
 
       case SpecialPower.starlightSpin:
-        // Hina: whirling tornado aura that deflects dashes & flings nearby rivals
-        f.spinAuraTimer = 1.35;
+        f.spinAuraTimer = 1.45;
         for (final other in fighters) {
-          if (!other.isActive || other.id == f.id || other.team == f.team) continue;
+          if (!other.isActive || other.team == f.team) continue;
           final diff = other.position - f.position;
           final dist = diff.length;
-          if (dist <= p.powerRadius + other.radius) {
+          if (dist <= radius + other.radius) {
             final dir = dist > 0.001 ? diff / dist : Vector2(1, 0);
             final tangent = Vector2(-dir.y, dir.x);
             final fling = (dir * 0.72 + tangent * 0.68).normalized();
-            _applyKnockback(other, fling, p.powerForce);
-            _emitSparks(other.position.x, other.position.y, p.accent, 12, 1.2);
-            hitAnyone = true;
-          }
-        }
-        break;
-
-      case SpecialPower.turboBounce:
-        // Abdu: ultra-fast hyper dash + pinball burst around him
-        f.dashTimer = 0.28;
-        f.dashHitIds.clear();
-        f.velocity.setFrom(dirFacing * (p.dashSpeed * 1.18));
-        for (final other in fighters) {
-          if (!other.isActive || other.id == f.id || other.team == f.team) continue;
-          final diff = other.position - f.position;
-          final dist = diff.length;
-          if (dist <= p.powerRadius + other.radius) {
-            final dir = dist > 0.001 ? diff / dist : dirFacing;
-            _applyKnockback(other, dir, p.powerForce);
-            _emitSparks(other.position.x, other.position.y, p.accent, 12, 1.15);
+            _applyKnockback(other, fling, force);
+            _emitSparks(other.position.x, other.position.y, color, 12, 1.2);
             hitAnyone = true;
           }
         }
@@ -687,13 +807,9 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     }
 
     if (hitAnyone) {
-      _hitstopTimer = 0.048;
-      _triggerShake(0.26, 10.0);
+      _hitstopTimer = isUlt ? 0.062 : 0.048;
+      _triggerShake(isUlt ? 0.32 : 0.24, isUlt ? 12.5 : 9.5);
       if (hapticsNotifier.value) HapticFeedback.mediumImpact();
-      if (!f.isHuman && _rng.nextDouble() < 0.38) {
-        final pick = QuickEmote.list[_rng.nextInt(QuickEmote.list.length)];
-        f.showEmote(pick);
-      }
     } else {
       _triggerShake(0.14, 4.5);
       if (f.isHuman && hapticsNotifier.value) HapticFeedback.lightImpact();
@@ -703,16 +819,16 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
   void _applyKnockback(FighterEntity target, Vector2 dir, double rawForce, {double stunSlow = 0}) {
     if (target.isArmored) {
       target.hitFlashTimer = 0.09;
-      _emitCallout('BLOCKED!', target.position.x, target.position.y - 24, const Color(0xFFFFD84D), 0.85);
+      _emitCallout('BLOCKED!', target.position.x, target.position.y * ArenaRenderer.perspectiveY - 26, const Color(0xFFFFD84D), 0.85);
       return;
     }
     final impulse = rawForce / target.profile.mass;
     target.velocity.add(dir * impulse);
     target.knockbackTimer = 0.56;
     target.hitFlashTimer = 0.16;
-    if (stunSlow > 0) {
-      target.slowTimer = math.max(target.slowTimer, stunSlow);
-    }
+    target.squash(0.80, 1.24);
+    target.hop(120);
+    if (stunSlow > 0) target.slowTimer = math.max(target.slowTimer, stunSlow);
   }
 
   void _emitShockwave(double x, double y, double radius, Color color, SpecialPower kind, double angle) {
@@ -747,7 +863,7 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
   }
 
   void _emitSparks(double x, double y, Color color, int count, double power) {
-    _particles.spawnCollisionSparks(x, y, color, count: count, power: power);
+    _particles.spawnCollisionSparks(x, y * ArenaRenderer.perspectiveY, color, count: count, power: power);
     if (isLanHost) {
       lanSession?.send({
         't': 'fx',
@@ -773,6 +889,7 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
         kind: SpecialPower.values[pIdx],
         angle: ((msg['a'] as num?) ?? 0).toDouble(),
       ));
+      SoundManager.playSfx('power_bass', volume: 0.72);
       _triggerShake(0.18, 6.5);
     } else if (kind == 'co') {
       _callouts.add(FloatingCallout(
@@ -785,17 +902,19 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     } else if (kind == 'sp') {
       _particles.spawnCollisionSparks(
         ((msg['x'] as num?) ?? 0).toDouble(),
-        ((msg['y'] as num?) ?? 0).toDouble(),
+        ((msg['y'] as num?) ?? 0).toDouble() * ArenaRenderer.perspectiveY,
         Color((msg['c'] as int?) ?? 0xFFFFD84D),
         count: (msg['n'] as int?) ?? 10,
         power: ((msg['pw'] as num?) ?? 1.0).toDouble(),
       );
+      SoundManager.playSfx('hit', volume: 0.65);
     } else if (kind == 'ko') {
       _particles.spawnRingOutBurst(
         ((msg['x'] as num?) ?? 0).toDouble(),
-        ((msg['y'] as num?) ?? 0).toDouble(),
+        ((msg['y'] as num?) ?? 0).toDouble() * ArenaRenderer.perspectiveY,
         Color((msg['c'] as int?) ?? 0xFFFF4263),
       );
+      SoundManager.playSfx('ko_evict', volume: 0.9);
       _triggerShake(0.32, 11.0);
       if (hapticsNotifier.value) HapticFeedback.heavyImpact();
     }
@@ -811,6 +930,7 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
       'rn': stats.roundNumber,
       'sh': stats.shovesLanded,
       'pw': stats.powersUsed,
+      'ul': stats.ultimatesUsed,
       'bn': bannerNotifier.value,
       'bc': bannerColorNotifier.value.toARGB32(),
       'w': stats.winner?.index,
@@ -822,6 +942,7 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
         f.state.index,
         double.parse(f.shoveTimer.toStringAsFixed(2)),
         double.parse(f.powerTimer.toStringAsFixed(2)),
+        double.parse(f.ultTimer.toStringAsFixed(2)),
         f.isDashing ? 1 : 0,
         f.isArmored ? 1 : 0,
         f.isSlowed ? 1 : 0,
@@ -835,14 +956,13 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
   void _applySnapshot(Map<String, dynamic> msg) {
     final phIdx = ((msg['ph'] as int?) ?? 0).clamp(0, MatchPhase.values.length - 1);
     final nextPhase = MatchPhase.values[phIdx];
-    if (nextPhase != _phase) {
-      _setPhase(nextPhase);
-    }
+    if (nextPhase != _phase) _setPhase(nextPhase);
     stats.blueScore = (msg['b'] as int?) ?? stats.blueScore;
     stats.redScore = (msg['r'] as int?) ?? stats.redScore;
     stats.roundNumber = (msg['rn'] as int?) ?? stats.roundNumber;
     stats.shovesLanded = (msg['sh'] as int?) ?? stats.shovesLanded;
     stats.powersUsed = (msg['pw'] as int?) ?? stats.powersUsed;
+    stats.ultimatesUsed = (msg['ul'] as int?) ?? stats.ultimatesUsed;
     final wIdx = msg['w'] as int?;
     stats.winner = wIdx != null ? TeamSide.values[wIdx.clamp(0, 1)] : null;
 
@@ -856,19 +976,20 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     if (fs is List) {
       for (int i = 0; i < fs.length && i < fighters.length; i++) {
         final row = fs[i];
-        if (row is List && row.length >= 13) {
+        if (row is List && row.length >= 14) {
           final f = fighters[i];
           f.position.setValues((row[0] as num).toDouble(), (row[1] as num).toDouble());
           f.facing.setValues((row[2] as num).toDouble(), (row[3] as num).toDouble());
           f.state = FighterState.values[(row[4] as int).clamp(0, 1)];
           f.shoveTimer = (row[5] as num).toDouble();
           f.powerTimer = (row[6] as num).toDouble();
-          f.dashTimer = (row[7] as int) == 1 ? 0.1 : 0;
-          f.armorTimer = (row[8] as int) == 1 ? 0.1 : 0;
-          f.slowTimer = (row[9] as int) == 1 ? 0.1 : 0;
-          f.spinAuraTimer = (row[10] as int) == 1 ? 0.1 : 0;
-          f.eliminationAge = (row[11] as num).toDouble();
-          f.spinAngle = (row[12] as num).toDouble();
+          f.ultTimer = (row[7] as num).toDouble();
+          f.dashTimer = (row[8] as int) == 1 ? 0.1 : 0;
+          f.armorTimer = (row[9] as int) == 1 ? 0.1 : 0;
+          f.slowTimer = (row[10] as int) == 1 ? 0.1 : 0;
+          f.spinAuraTimer = (row[11] as int) == 1 ? 0.1 : 0;
+          f.eliminationAge = (row[12] as num).toDouble();
+          f.spinAngle = (row[13] as num).toDouble();
         }
       }
     }
@@ -913,13 +1034,17 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
       ..addAll(keysPressed);
     if (event is KeyDownEvent && _phase == MatchPhase.playing) {
       if (event.logicalKey == LogicalKeyboardKey.space) {
-        _handleLocalAction(isPower: false);
+        _handleLocalAction(action: 0);
       } else if (event.logicalKey == LogicalKeyboardKey.keyE) {
-        _handleLocalAction(isPower: true);
+        _handleLocalAction(action: 1);
+      } else if (event.logicalKey == LogicalKeyboardKey.keyQ) {
+        _handleLocalAction(action: 2);
       } else if (isSplit2P && event.logicalKey == LogicalKeyboardKey.enter) {
-        _triggerHumanAction(1, isPower: false);
+        _triggerHumanAction(1, action: 0);
       } else if (isSplit2P && event.logicalKey == LogicalKeyboardKey.shiftRight) {
-        _triggerHumanAction(1, isPower: true);
+        _triggerHumanAction(1, action: 1);
+      } else if (isSplit2P && event.logicalKey == LogicalKeyboardKey.slash) {
+        _triggerHumanAction(1, action: 2);
       }
     }
     return KeyEventResult.handled;
@@ -931,16 +1056,13 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     final stepDt = dt.clamp(0.0, 0.05);
     _worldTime += stepDt;
 
-    if (_shakeTimer > 0) {
-      _shakeTimer = math.max(0, _shakeTimer - stepDt);
-    }
+    if (_shakeTimer > 0) _shakeTimer = math.max(0, _shakeTimer - stepDt);
 
-    // Tick emote bubbles even during countdown/round end
     for (final f in fighters) {
       if (f.emoteTimer > 0) f.emoteTimer = math.max(0, f.emoteTimer - stepDt);
+      f.updateAnimation(stepDt);
     }
 
-    // LAN client just sends local input and renders authoritative state snapshots
     if (isLanClient) {
       _updateFx(stepDt);
       _netSyncAccum += stepDt;
@@ -970,18 +1092,22 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     switch (_phase) {
       case MatchPhase.countdown:
         _phaseTimer -= stepDt;
-        if (_phaseTimer > 1.55) {
-          bannerNotifier.value = '3';
-          bannerColorNotifier.value = const Color(0xFFFFE066);
-        } else if (_phaseTimer > 0.90) {
-          bannerNotifier.value = '2';
-          bannerColorNotifier.value = const Color(0xFFFFB732);
-        } else if (_phaseTimer > 0.28) {
-          bannerNotifier.value = '1';
-          bannerColorNotifier.value = const Color(0xFFFF6D3F);
-        } else {
-          bannerNotifier.value = 'TASK ON!';
-          bannerColorNotifier.value = const Color(0xFF39FFBE);
+        final tick = _phaseTimer > 1.55
+            ? 3
+            : (_phaseTimer > 0.90 ? 2 : (_phaseTimer > 0.28 ? 1 : 0));
+        if (tick != _lastCountdownTick) {
+          _lastCountdownTick = tick;
+          if (tick > 0) {
+            SoundManager.playSfx('countdown', volume: 0.72);
+            bannerNotifier.value = '$tick';
+            bannerColorNotifier.value = tick == 3
+                ? const Color(0xFFFFE066)
+                : (tick == 2 ? const Color(0xFFFFB732) : const Color(0xFFFF6D3F));
+          } else {
+            SoundManager.playSfx('task_on', volume: 0.9);
+            bannerNotifier.value = 'TASK ON!';
+            bannerColorNotifier.value = const Color(0xFF39FFBE);
+          }
         }
         for (final f in fighters) {
           f.spawnScale = 1.0 + 0.04 * math.sin(_worldTime * 8);
@@ -1013,10 +1139,10 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
         if (_phaseTimer <= 0) {
           if (stats.blueScore >= config.targetKos) {
             stats.winner = TeamSide.blue;
-            _setPhase(MatchPhase.matchOver);
+            _onMatchVictory(TeamSide.blue);
           } else if (stats.redScore >= config.targetKos) {
             stats.winner = TeamSide.red;
-            _setPhase(MatchPhase.matchOver);
+            _onMatchVictory(TeamSide.red);
           } else {
             stats.roundNumber++;
             _startRound();
@@ -1041,12 +1167,29 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     }
   }
 
+  void _onMatchVictory(TeamSide winner) {
+    SoundManager.playSfx('victory', volume: 0.95);
+    final champ = fighters.firstWhere(
+      (f) => f.team == winner,
+      orElse: () => fighters.first,
+    );
+    champ.showDialogue(champ.profile.winLine);
+    SoundManager.speak(
+      champ.profile.winLine,
+      pitch: champ.profile.voicePitch,
+      rate: champ.profile.voiceRate,
+      force: true,
+    );
+    _setPhase(MatchPhase.matchOver);
+  }
+
   void _updateMagnetPulses(double dt) {
     for (int i = _magnetPulses.length - 1; i >= 0; i--) {
       final m = _magnetPulses[i];
       m.timer -= dt;
       if (m.timer <= 0) {
         _magnetPulses.removeAt(i);
+        SoundManager.playSfx('power_bass', volume: 0.8);
         for (final other in fighters) {
           if (!other.isActive || other.team == m.owner.team) continue;
           final diff = other.position - Vector2(m.x, m.y);
@@ -1082,7 +1225,7 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
         f.position.add(f.eliminationVel * dt);
         f.eliminationVel.scale(math.exp(-1.5 * dt));
         if (f.eliminationAge < 0.7 && _rng.nextDouble() < 0.45) {
-          _particles.spawnSpinStar(f.position.x, f.position.y, f.team.glow);
+          _particles.spawnSpinStar(f.position.x, f.position.y * ArenaRenderer.perspectiveY, f.team.glow);
         }
       }
     }
@@ -1096,13 +1239,14 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
         f.position.add(f.eliminationVel * dt);
         f.eliminationVel.scale(math.exp(-1.5 * dt));
         if (f.eliminationAge < 0.7 && _rng.nextDouble() < 0.45) {
-          _particles.spawnSpinStar(f.position.x, f.position.y, f.team.glow);
+          _particles.spawnSpinStar(f.position.x, f.position.y * ArenaRenderer.perspectiveY, f.team.glow);
         }
         continue;
       }
 
       if (f.shoveTimer > 0) f.shoveTimer = math.max(0, f.shoveTimer - dt);
       if (f.powerTimer > 0) f.powerTimer = math.max(0, f.powerTimer - dt);
+      if (f.ultTimer > 0) f.ultTimer = math.max(0, f.ultTimer - dt);
       if (f.dashTimer > 0) f.dashTimer = math.max(0, f.dashTimer - dt);
       if (f.knockbackTimer > 0) f.knockbackTimer = math.max(0, f.knockbackTimer - dt);
       if (f.hitFlashTimer > 0) f.hitFlashTimer = math.max(0, f.hitFlashTimer - dt);
@@ -1112,31 +1256,25 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
 
       Vector2 moveInput;
       if (f.isHuman) {
-        if (isLanHost && f.playerSlot == 1) {
-          moveInput = _remoteInput;
-        } else {
-          moveInput = _combinedLocalInput(f.playerSlot ?? 0);
-        }
+        moveInput = (isLanHost && f.playerSlot == 1)
+            ? _remoteInput
+            : _combinedLocalInput(f.playerSlot ?? 0);
       } else {
         final decision = BotBrain.decide(
           bot: f,
           fighters: fighters,
           arenaRadius: arenaRadius,
+          difficulty: config.difficulty,
           dt: dt,
         );
         moveInput = decision.moveDir;
-        if (moveInput.length2 > 0.01) {
-          f.facing.setFrom(moveInput.normalized());
-        }
-        if (decision.triggerShove) {
-          _tryShoveDash(f);
-        }
-        if (decision.triggerPower) {
-          _trySpecialPower(f);
-        }
+        if (moveInput.length2 > 0.01) f.facing.setFrom(moveInput.normalized());
+        if (decision.triggerShove) _tryShoveDash(f);
+        if (decision.triggerPower) _tryPowerAbility(f, isUlt: false);
+        if (decision.triggerUlt) _tryPowerAbility(f, isUlt: true);
       }
 
-      final speedMult = f.isSlowed ? 0.52 : 1.0;
+      final speedMult = f.isSlowed ? 0.50 : 1.0;
 
       if (moveInput.length2 > 0.015) {
         final dir = moveInput.normalized();
@@ -1147,7 +1285,7 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
           f.velocity.add(moveInput * (accel * dt));
         }
         if (!f.isDashing && f.velocity.length > 105 && _rng.nextDouble() < 0.22) {
-          _particles.spawnDust(f.position.x, f.position.y + 16, const Color(0xFF8BE2A8));
+          _particles.spawnDust(f.position.x, f.position.y * ArenaRenderer.perspectiveY + 14, const Color(0xFF8BE2A8));
         }
       }
 
@@ -1161,9 +1299,9 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
         f.velocity.scale(maxSpd / f.velocity.length);
       }
 
-      if (f.isDashing && _rng.nextDouble() < 0.82) {
+      if (f.isDashing && _rng.nextDouble() < 0.85) {
         final dir = f.velocity.length2 > 1 ? f.velocity.normalized() : f.facing;
-        _particles.spawnDashTrail(f.position.x, f.position.y, dir.x, dir.y, f.profile.accent);
+        _particles.spawnDashTrail(f.position.x, f.position.y * ArenaRenderer.perspectiveY, dir.x, dir.y, f.profile.accent);
       }
 
       f.position.add(f.velocity * dt);
@@ -1198,7 +1336,7 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
 
         if (velAlongNormal < 0) {
           final restitution = (a.isDashing || b.isDashing || a.isSpinningAura || b.isSpinningAura)
-              ? 1.22
+              ? 1.24
               : 0.92;
           final jImpulse = -(1.0 + restitution) * velAlongNormal / invSum;
           if (!a.isArmored) a.velocity.addScaled(normal, -jImpulse * invA);
@@ -1215,36 +1353,39 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
           a.dashHitIds.add(b.id);
           if (b.isSpinningAura) {
             _applyKnockback(a, -normal, b.profile.shovePower * 1.15);
-            _emitCallout('DEFLECT!', midX, midY - 26, b.profile.accent, 0.95);
+            _emitCallout('DEFLECT!', midX, midY * ArenaRenderer.perspectiveY - 26, b.profile.accent, 0.95);
           } else {
             _applyKnockback(b, normal, a.profile.shovePower);
             a.velocity.scale(0.55);
             stats.shovesLanded++;
             _hitstopTimer = 0.042;
             _triggerShake(0.18, 7.2);
+            SoundManager.playSfx('hit', volume: 0.9);
             if (hapticsNotifier.value) HapticFeedback.mediumImpact();
             _emitSparks(midX, midY, a.team.glow, 14, 1.25);
-            _emitCallout('SHOVE!', midX, midY - 24, a.team.glow, 0.98);
+            _emitCallout('SHOVE!', midX, midY * ArenaRenderer.perspectiveY - 24, a.team.glow, 0.98);
           }
         }
         if (bShovesA) {
           b.dashHitIds.add(a.id);
           if (a.isSpinningAura) {
             _applyKnockback(b, normal, a.profile.shovePower * 1.15);
-            _emitCallout('DEFLECT!', midX, midY - 26, a.profile.accent, 0.95);
+            _emitCallout('DEFLECT!', midX, midY * ArenaRenderer.perspectiveY - 26, a.profile.accent, 0.95);
           } else {
             _applyKnockback(a, -normal, b.profile.shovePower);
             b.velocity.scale(0.55);
             stats.shovesLanded++;
             _hitstopTimer = 0.042;
             _triggerShake(0.18, 7.2);
+            SoundManager.playSfx('hit', volume: 0.9);
             if (hapticsNotifier.value) HapticFeedback.mediumImpact();
             _emitSparks(midX, midY, b.team.glow, 14, 1.25);
-            _emitCallout('SHOVE!', midX, midY - 24, b.team.glow, 0.98);
+            _emitCallout('SHOVE!', midX, midY * ArenaRenderer.perspectiveY - 24, b.team.glow, 0.98);
           }
         }
 
         if (!aShovesB && !bShovesA && velAlongNormal < -140) {
+          SoundManager.playSfx('hit', volume: 0.48);
           _emitSparks(midX, midY, const Color(0xFFFFEE88), 7, 0.72);
           if ((a.isHuman || b.isHuman) && hapticsNotifier.value) {
             HapticFeedback.selectionClick();
@@ -1265,7 +1406,22 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
         } else {
           stats.blueKos++;
         }
-        _particles.spawnRingOutBurst(f.position.x, f.position.y, f.team.primary);
+        // Surviving rival shouts their KO dialogue!
+        final scorer = fighters.firstWhere(
+          (o) => o.isActive && o.team != f.team,
+          orElse: () => f,
+        );
+        if (scorer.id != f.id) {
+          scorer.showDialogue(scorer.profile.koLine);
+          SoundManager.speak(
+            scorer.profile.koLine,
+            pitch: scorer.profile.voicePitch,
+            rate: scorer.profile.voiceRate,
+            force: true,
+          );
+        }
+        SoundManager.playSfx('ko_evict', volume: 0.95);
+        _particles.spawnRingOutBurst(f.position.x, f.position.y * ArenaRenderer.perspectiveY, f.team.primary);
         if (isLanHost) {
           lanSession?.send({
             't': 'fx',
@@ -1278,12 +1434,12 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
         _emitCallout(
           'EVICTED!',
           f.position.x.clamp(-arenaRadius * 0.85, arenaRadius * 0.85),
-          f.position.y.clamp(-arenaRadius * 0.85, arenaRadius * 0.85) - 18,
+          f.position.y.clamp(-arenaRadius * 0.85, arenaRadius * 0.85) * ArenaRenderer.perspectiveY - 18,
           const Color(0xFFFF6E6E),
-          1.25,
+          1.28,
         );
-        _triggerShake(0.32, 11.5);
-        _hitstopTimer = 0.055;
+        _triggerShake(0.32, 12.0);
+        _hitstopTimer = 0.058;
         if (hapticsNotifier.value) HapticFeedback.heavyImpact();
       }
     }
@@ -1306,7 +1462,7 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
         bannerNotifier.value = 'DOUBLE KO!';
         bannerColorNotifier.value = const Color(0xFFFFD64D);
       }
-      _phaseTimer = 1.45;
+      _phaseTimer = 1.6;
       _setPhase(MatchPhase.roundOver);
     }
   }
@@ -1314,7 +1470,12 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
   @override
   void render(Canvas canvas) {
     final screenSize = Size(size.x, size.y);
-    _arenaRenderer.renderStudioBackdrop(canvas, screenSize, _worldTime);
+    _arenaRenderer.renderStudioBackdrop(
+      canvas,
+      screenSize,
+      _worldTime,
+      backdropImage: _backdropImage,
+    );
 
     double hazardIntensity = 0;
     final dangerAngles = <double>[];
@@ -1339,22 +1500,41 @@ class TaskClashGame extends FlameGame with KeyboardEvents {
     canvas.translate(_arenaScreenCenter.dx + sx, _arenaScreenCenter.dy + sy);
     canvas.scale(_arenaScale);
 
-    _arenaRenderer.renderArena(
+    // Back-eliminated fighters fall BEHIND the elevated stone pedestal
+    for (final f in fighters) {
+      if (f.state == FighterState.eliminated && f.position.y < 0) {
+        f.render(canvas, _worldTime, arenaRadius);
+      }
+    }
+
+    // 2.5D extruded cylindrical pedestal wall + surface + glowing hazard ring
+    _arenaRenderer.renderArenaPedestal(canvas, _worldTime);
+    _arenaRenderer.renderArenaSurface(
       canvas,
       _worldTime,
       hazardIntensity: hazardIntensity,
       dangerAngles: dangerAngles,
     );
 
+    // Shockwaves flat on arena deck
     for (final sw in _shockwaves) {
       sw.render(canvas);
     }
-    for (final f in fighters) {
-      if (f.state == FighterState.eliminated) f.render(canvas, _worldTime, arenaRadius);
+
+    // Y-sort active fighters for true 2.5D depth ordering!
+    final sortedActive = fighters.where((f) => f.state == FighterState.active).toList()
+      ..sort((a, b) => a.position.y.compareTo(b.position.y));
+    for (final f in sortedActive) {
+      f.render(canvas, _worldTime, arenaRadius);
     }
+
+    // Front-eliminated fighters tumble down IN FRONT of the stone pedestal wall
     for (final f in fighters) {
-      if (f.state == FighterState.active) f.render(canvas, _worldTime, arenaRadius);
+      if (f.state == FighterState.eliminated && f.position.y >= 0) {
+        f.render(canvas, _worldTime, arenaRadius);
+      }
     }
+
     _particles.render(canvas);
     for (final c in _callouts) {
       c.render(canvas);

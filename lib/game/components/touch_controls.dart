@@ -258,7 +258,7 @@ class FloatingJoystickZone extends PositionComponent with DragCallbacks {
   }
 }
 
-enum ActionButtonKind { shove, micDrop }
+enum ActionButtonKind { shove, micDrop, ultimate }
 
 /// Tactile circular action button with immediate touch-down trigger,
 /// crisp procedural icon, and live sweeping cooldown ring.
@@ -388,6 +388,8 @@ class ActionCircleButton extends PositionComponent with TapCallbacks {
     final iconOffset = Offset(0, -radius * 0.14);
     if (kind == ActionButtonKind.shove) {
       _drawShoveIcon(canvas, iconOffset, radius * 0.36, color.withValues(alpha: iconAlpha));
+    } else if (kind == ActionButtonKind.ultimate) {
+      _drawUltIcon(canvas, iconOffset, radius * 0.38, color.withValues(alpha: iconAlpha));
     } else {
       _drawMicIcon(canvas, iconOffset, radius * 0.34, color.withValues(alpha: iconAlpha));
     }
@@ -480,5 +482,23 @@ class ActionCircleButton extends PositionComponent with TapCallbacks {
       Offset(center.dx + s * 0.42, center.dy + s * 0.78),
       stand,
     );
+  }
+
+  void _drawUltIcon(Canvas canvas, Offset center, double s, Color c) {
+    final path = Path();
+    const pts = 8;
+    for (int i = 0; i < pts * 2; i++) {
+      final r = i.isEven ? s * 0.98 : s * 0.44;
+      final a = -math.pi / 2 + i * math.pi / pts;
+      final pt = Offset(center.dx + math.cos(a) * r, center.dy + math.sin(a) * r);
+      if (i == 0) {
+        path.moveTo(pt.dx, pt.dy);
+      } else {
+        path.lineTo(pt.dx, pt.dy);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = c);
+    canvas.drawCircle(center, s * 0.30, Paint()..color = Colors.white.withValues(alpha: c.a));
   }
 }

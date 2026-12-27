@@ -22,30 +22,35 @@ class _HudOverlayState extends State<HudOverlay> {
     return SafeArea(
       child: Stack(
         children: [
-          // Top compact scoreboard bar
           Positioned(
             top: 8,
-            left: 14,
-            right: 14,
+            left: 12,
+            right: 12,
             child: Row(
               children: [
-                _HudIconButton(
-                  icon: Icons.home_rounded,
-                  onTap: game.onExitHome,
-                ),
-                const SizedBox(width: 8),
+                _HudIconButton(icon: Icons.home_rounded, onTap: game.onExitHome),
+                const SizedBox(width: 6),
                 ValueListenableBuilder<bool>(
-                  valueListenable: game.hapticsNotifier,
+                  valueListenable: game.sfxNotifier,
                   builder: (context, on, _) => _HudIconButton(
-                    icon: on ? Icons.vibration : Icons.phonelink_erase,
-                    onTap: game.toggleHaptics,
+                    icon: on ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                    onTap: game.toggleSfx,
                     accent: on ? const Color(0xFFFFD86A) : Colors.white54,
                   ),
                 ),
+                const SizedBox(width: 6),
+                ValueListenableBuilder<bool>(
+                  valueListenable: game.voiceNotifier,
+                  builder: (context, on, _) => _HudIconButton(
+                    icon: on ? Icons.record_voice_over_rounded : Icons.voice_over_off_rounded,
+                    onTap: game.toggleVoice,
+                    accent: on ? const Color(0xFFFF68D0) : Colors.white54,
+                  ),
+                ),
                 if (game.isLan) ...[
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                     decoration: BoxDecoration(
                       color: const Color(0xFF0E2B2A).withValues(alpha: 0.85),
                       borderRadius: BorderRadius.circular(14),
@@ -54,14 +59,13 @@ class _HudOverlayState extends State<HudOverlay> {
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.wifi, size: 13, color: Color(0xFF39FF9E)),
-                        SizedBox(width: 4),
+                        Icon(Icons.wifi, size: 12, color: Color(0xFF39FF9E)),
+                        SizedBox(width: 3),
                         Text(
                           'LIVE',
                           style: TextStyle(
-                            fontSize: 9,
+                            fontSize: 8.5,
                             fontWeight: FontWeight.w900,
-                            letterSpacing: 0.8,
                             color: Color(0xFF39FF9E),
                           ),
                         ),
@@ -71,19 +75,16 @@ class _HudOverlayState extends State<HudOverlay> {
                 ],
                 const Spacer(),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF120624).withValues(alpha: 0.86),
+                    color: const Color(0xFF120624).withValues(alpha: 0.88),
                     borderRadius: BorderRadius.circular(28),
                     border: Border.all(
-                      color: const Color(0xFFFFC13B).withValues(alpha: 0.65),
+                      color: const Color(0xFFFFC13B).withValues(alpha: 0.72),
                       width: 1.6,
                     ),
                     boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.45),
-                        blurRadius: 10,
-                      ),
+                      BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 10),
                     ],
                   ),
                   child: Row(
@@ -92,13 +93,13 @@ class _HudOverlayState extends State<HudOverlay> {
                       Text(
                         'BLUE',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 1.0,
                           color: TeamSide.blue.glow,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 7),
                       ValueListenableBuilder<int>(
                         valueListenable: game.blueScoreNotifier,
                         builder: (context, score, _) => _ScorePips(
@@ -108,11 +109,11 @@ class _HudOverlayState extends State<HudOverlay> {
                           reverse: false,
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       ValueListenableBuilder<int>(
                         valueListenable: game.roundNotifier,
                         builder: (context, round, _) => Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
                             gradient: const LinearGradient(
                               colors: [Color(0xFFFFD64D), Color(0xFFFF8F24)],
@@ -122,14 +123,14 @@ class _HudOverlayState extends State<HudOverlay> {
                           child: Text(
                             'R$round',
                             style: const TextStyle(
-                              fontSize: 11,
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w900,
                               color: Color(0xFF160624),
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       ValueListenableBuilder<int>(
                         valueListenable: game.redScoreNotifier,
                         builder: (context, score, _) => _ScorePips(
@@ -139,11 +140,11 @@ class _HudOverlayState extends State<HudOverlay> {
                           reverse: true,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 7),
                       Text(
                         'RED',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w900,
                           letterSpacing: 1.0,
                           color: TeamSide.red.glow,
@@ -154,21 +155,14 @@ class _HudOverlayState extends State<HudOverlay> {
                 ),
                 const Spacer(),
                 if (!game.isLanClient) ...[
-                  _HudIconButton(
-                    icon: Icons.refresh_rounded,
-                    onTap: game.startNewMatch,
-                  ),
-                  const SizedBox(width: 8),
-                  _HudIconButton(
-                    icon: Icons.pause_rounded,
-                    onTap: game.togglePause,
-                  ),
+                  _HudIconButton(icon: Icons.refresh_rounded, onTap: game.startNewMatch),
+                  const SizedBox(width: 6),
+                  _HudIconButton(icon: Icons.pause_rounded, onTap: game.togglePause),
                 ],
               ],
             ),
           ),
 
-          // Live interaction Emote / Taunt bar (bottom-center, out of thumb paths)
           Align(
             alignment: Alignment.bottomCenter,
             child: Padding(
@@ -177,24 +171,22 @@ class _HudOverlayState extends State<HudOverlay> {
                   ? Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF120624).withValues(alpha: 0.90),
+                        color: const Color(0xFF120624).withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: const Color(0xFFFFC13B).withValues(alpha: 0.72),
-                        ),
+                        border: Border.all(color: const Color(0xFFFFC13B).withValues(alpha: 0.78)),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           ...QuickEmote.list.map((emote) => Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 3),
+                                padding: const EdgeInsets.symmetric(horizontal: 2.5),
                                 child: GestureDetector(
                                   onTap: () {
                                     game.sendEmote(emote.id);
                                     setState(() => _emotesOpen = false);
                                   },
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
                                     decoration: BoxDecoration(
                                       color: emote.color.withValues(alpha: 0.22),
                                       borderRadius: BorderRadius.circular(16),
@@ -203,7 +195,7 @@ class _HudOverlayState extends State<HudOverlay> {
                                     child: Text(
                                       '${emote.badge} ${emote.label}',
                                       style: const TextStyle(
-                                        fontSize: 9.5,
+                                        fontSize: 9.0,
                                         fontWeight: FontWeight.w900,
                                         color: Colors.white,
                                       ),
@@ -226,10 +218,10 @@ class _HudOverlayState extends State<HudOverlay> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF14072A).withValues(alpha: 0.84),
+                          color: const Color(0xFF14072A).withValues(alpha: 0.86),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: const Color(0xFFFFC13B).withValues(alpha: 0.65),
+                            color: const Color(0xFFFFC13B).withValues(alpha: 0.72),
                             width: 1.4,
                           ),
                         ),
@@ -254,7 +246,6 @@ class _HudOverlayState extends State<HudOverlay> {
             ),
           ),
 
-          // Center countdown / KO banner
           IgnorePointer(
             child: Center(
               child: ValueListenableBuilder<String>(
@@ -274,17 +265,11 @@ class _HudOverlayState extends State<HudOverlay> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 8),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF0E041F).withValues(alpha: 0.72),
+                            color: const Color(0xFF0E041F).withValues(alpha: 0.76),
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: color.withValues(alpha: 0.85),
-                              width: 2.2,
-                            ),
+                            border: Border.all(color: color.withValues(alpha: 0.88), width: 2.2),
                             boxShadow: [
-                              BoxShadow(
-                                color: color.withValues(alpha: 0.35),
-                                blurRadius: 20,
-                              ),
+                              BoxShadow(color: color.withValues(alpha: 0.35), blurRadius: 20),
                             ],
                           ),
                           child: Text(
@@ -329,8 +314,8 @@ class _ScorePips extends StatelessWidget {
       final index = reverse ? (total - 1 - i) : i;
       final filled = index < score;
       return Container(
-        width: 14,
-        height: 14,
+        width: 13.5,
+        height: 13.5,
         margin: const EdgeInsets.symmetric(horizontal: 2.5),
         decoration: BoxDecoration(
           shape: BoxShape.circle,
@@ -354,28 +339,24 @@ class _HudIconButton extends StatelessWidget {
   final VoidCallback onTap;
   final Color? accent;
 
-  const _HudIconButton({
-    required this.icon,
-    required this.onTap,
-    this.accent,
-  });
+  const _HudIconButton({required this.icon, required this.onTap, this.accent});
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 38,
-        height: 38,
+        width: 36,
+        height: 36,
         decoration: BoxDecoration(
-          color: const Color(0xFF14072A).withValues(alpha: 0.80),
+          color: const Color(0xFF14072A).withValues(alpha: 0.82),
           shape: BoxShape.circle,
           border: Border.all(
-            color: (accent ?? const Color(0xFFFFC13B)).withValues(alpha: 0.55),
+            color: (accent ?? const Color(0xFFFFC13B)).withValues(alpha: 0.60),
             width: 1.4,
           ),
         ),
-        child: Icon(icon, size: 19, color: accent ?? Colors.white),
+        child: Icon(icon, size: 18, color: accent ?? Colors.white),
       ),
     );
   }

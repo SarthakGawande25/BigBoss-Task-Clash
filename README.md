@@ -1,8 +1,8 @@
-# Bigg Boss: Task Clash (v2.0.0) & Big Boss 3D
+# Bigg Boss: Task Clash (v3.0.0) & Big Boss 3D
 
-This repository now includes:
-1. **Big Boss 3D** (`big_boss_3d/`) — A **PUBG-style 3D open-world compound** tactical game playable in **1v1** or **2v2** over the **same Wi-Fi network (LAN)** or via **4-character Room Codes**, featuring 6 iconic Bigg Boss legends, unique powers, famous dialogues (with voice/bubbles), animated 3D emotes, shrinking Eviction Zone, loot drops, live radar minimap, and smart AI bot-fill.
-2. **Bigg Boss: Task Clash (Flutter + Flame 2D)** — The original native Android ring-out arcade game (`lib/`, `android/`, `releases/`).
+This repository includes:
+1. **Bigg Boss: Task Clash (Flutter + Flame, v3.0.0)** — Native Android 2.5D ring-out arcade game (`lib/`, `android/`, `assets/`, `releases/BiggBoss-Task-Clash-v3.0.0.apk`).
+2. **Big Boss 3D** (`big_boss_3d/`) — A **PUBG-style 3D open-world compound** tactical game playable in **1v1** or **2v2** over the **same Wi-Fi network (LAN)** or via **4-character Room Codes**, featuring 8 iconic Bigg Boss legends, unique powers, famous dialogues, animated 3D emotes, shrinking Eviction Zone, loot drops, live radar minimap, and smart AI bot-fill.
 
 ## Download & Run Big Boss 3D v2.0 ULTRA (Android APK + Same Wi-Fi / Room Code Multiplayer)
 
@@ -34,46 +34,45 @@ Open `http://localhost:3000` on the host machine, or open the printed **Same Wi-
 
 ## Original Flutter 2D App — Download APK
 
-- **Latest (`v2.0.0`, `49.1 MB`, direct Android download):**
+- **Latest (`v3.0.0`, `51.6 MB`, direct Android download):**
+  https://raw.githubusercontent.com/SarthakGawande25/BigBoss-Task-Clash/main/releases/BiggBoss-Task-Clash-v3.0.0.apk
+- **Previous (`v2.0.0`):**
   https://raw.githubusercontent.com/SarthakGawande25/BigBoss-Task-Clash/main/releases/BiggBoss-Task-Clash-v2.0.0.apk
 - **Previous (`v1.0.0`):**
   https://raw.githubusercontent.com/SarthakGawande25/BigBoss-Task-Clash/main/releases/BiggBoss-Task-Clash-v1.0.0.apk
 
-*(Includes `arm64-v8a`, `armeabi-v7a`, and `x86_64` ABIs. Signed with debug keystore for direct sideloading.)*
+*(Includes `arm64-v8a`, `armeabi-v7a`, and `x86_64` ABIs. Same signing key — upgrades directly over v1/v2.)*
 
-## What's New in v2.0.0
+## What's New in v3.0.0
 
-### 8 All-Star Playable Characters (Unique Active Powers)
-Each character has custom procedural Canvas vector art, stats, and a distinct signature ability:
+- **Cinematic 2.5D Luxury Stage:** Photorealistic 3D-rendered **Garden Area courtyard** & **Grand Finale studio** backdrops, an extruded 2.5D stone-and-LED circular arena pedestal, dynamic volumetric spotlights, rippling pool caustics, Y-sorted upright figurines, squash-and-stretch/jump-lift/falling-drop animations, and tilted perspective shockwaves.
+- **16 Unique Active Powers (2 per Character + Passive):** Every contestant has **`SHOVE`**, **`PWR`**, and a golden **`ULT`** button, plus triple floor cooldown arcs!
+- **Real Arcade SFX & Character Voices:** Native zero-plugin Android `SoundPool` playing 10 bundled WAV SFX (`shove`, `hit`, `power_bass`, `power_emp`, `power_magnet`, `countdown`, `task_on`, `ko_evict`, `victory`, `tap`) + Android `TextToSpeech` (Indian English `en_IN` with fallback) with distinct per-character pitch & rate speaking researched Bigg Boss catchphrases! Separate `SFX` and `VOICE` mute toggles on Home & HUD.
+- **1v1 & 2v2 AI Difficulty Levels:** **`EASY`**, **`PRO`**, and **`LEGEND`** (edge-trapping, dash-dodges, aggressive recoveries, combo ults).
+- **Interactive Player Manual (`MANUAL`):** Accessible from Home and Pause — covers Rules, Touch & Keyboard Controls, Difficulty Levels, Status Effects, and all 8 Fighters' powers & dialogues.
+- **Wi-Fi / Hotspot LAN Multiplayer (`WI-FI`) & Live Emotes (`EMOTE`):** Real-time 2-phone local play + live animated speech bubbles synced across devices.
 
-| Character | Power | Effect |
-| --- | --- | --- |
-| **ScoutOP** (`SCT`) | **CLUTCH EMP** | Electric shockwave that stuns/slows hit rivals |
-| **MC Stan** (`STN`) | **BASS DROP** | Huge double sub-bass wave for massive ring-out KOs |
-| **Yung Dsa** (`DSA`) | **CIPHER RUSH** | Blazing fire dash with brief knockback armor |
-| **Qazi** (`QAZ`) | **MAGNET CHARM** | Swirling vortex that pulls rivals in, then flings them outward |
-| **Munawar** (`MNW`) | **ROAST WAVE** | Piercing forward sonic cone that slows targets |
-| **Elvish** (`ELV`) | **SYSTUMM SLAM** | Heavy tremor slam + brief knockback immunity shield |
-| **Hina** (`HIN`) | **STAR SPIN** | Whirling aura that deflects dashes and throws rivals sideways |
-| **Abdu** (`ABD`) | **TURBO BOUNCE** | Hyper-speed ricochet surge with fastest cooldowns |
+## All-Star Roster (BB20 & Classic Legends)
 
-### Connect & Interact With Other Players
-- **Wi-Fi / Hotspot LAN Multiplayer (`WI-FI PLAY`):** Connect two Android phones on the same Wi-Fi network or one phone's hotspot. Host a room (auto-broadcasts via UDP discovery) or join by tapping a nearby room / entering the host IP. Real-time host-authoritative sync over TCP!
-- **Live Emote Speech Bubbles (`EMOTE`):** Tap the bottom-center `EMOTE` button mid-match to pop animated speech bubbles (`⚡ SYSTUMM!`, `🔥 BAWAAL!`, `😎 CHILL!`, `👋 BYE BYE!`, `👑 GG!`) above your fighter — synced live to your opponent over Wi-Fi!
-- **Local 2-Player Split Controls (`2P SPLIT`):** Play head-to-head on one phone or tablet (P1 Blue on left edge, P2 Red on right edge).
-
-## Other Fixes
-- Fixed a root `Stack` layout bug where `GameWidget` and `HudOverlay` could collapse under `Scaffold.body`'s loose constraints on some screen sizes (`StackFit.expand`).
+| Character | Season | Power 1 (`PWR`) | Ultimate (`ULT`) | Iconic Line |
+| --- | --- | --- | --- | --- |
+| **ScoutOP** (`SCT`) | BB20 Finalist | `CLUTCH EMP` | `SNIPER SNAP` | *"Scout Army, ready? Zone ban raha hai!"* |
+| **Yung Dsa** (`DSA`) | BB20 Winner | `CIPHER RUSH` | `PUNE STORM` | *"Aare, ja ghar pe!"* |
+| **Qazi** (`QAZ`) | BB20 Runner-Up | `MAGNET CHARM` | `TROPHY FLARE` | *"I am the trophy!"* |
+| **MC Stan** (`STN`) | BB16 Winner | `BASS DROP` | `DRIP NOVA` | *"P-Town baby! 80 hazaar ke joote!"* |
+| **Elvish** (`ELV`) | OTT2 Winner | `SYSTUMM SLAM` | `IRON BHAI` | *"Systumm hila dunga bhai!"* |
+| **Munawar** (`MNW`) | BB17 Winner | `ROAST WAVE` | `SHAYARI FREEZE` | *"Arz kiya hai! Dongri ka game!"* |
+| **Hina** (`HIN`) | BB11 Icon | `STAR SPIN` | `DIVA FLASH` | *"Talk to the walls! Showstopper!"* |
+| **Abdu** (`ABD`) | BB16 Star | `TURBO BOUNCE` | `ROCKET BARRAGE` | *"You very chalak bro!"* |
 
 ## Keyboard Fallback (Emulator / Desktop)
 
-- **Player 1:** `WASD` to move, `Space` to Shove/Dash, `E` for Special Power
-- **Player 2 (2P Split):** Arrow keys to move, `Enter` to Shove/Dash, `Right Shift` for Special Power
+- **Player 1:** `WASD` move, `Space` Shove, `E` Power 1, `Q` Ultimate
+- **Player 2 (2P Split):** Arrows move, `Enter` Shove, `Right Shift` Power 1, `/` Ultimate
 
-## Build from Source
+## Notes on Assets & Audio
 
-```bash
-flutter pub get
-flutter test
-flutter build apk --release
-```
+- Backdrops are original 3D-rendered architectural studio visuals (no copyrighted show logos or celebrity photos scraped from fan sites).
+- Character avatars are custom stylized procedural vector illustrations.
+- Character dialogues use Android's built-in TTS with distinct pitch/rate profiles (no cloned/scraped celebrity voice recordings).
+- Gameplay uses a GPU-accelerated 2.5D perspective engine on Flutter + Flame (rather than a full PBR 3D engine like Unity/Unreal/Godot).

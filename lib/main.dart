@@ -129,6 +129,8 @@ class _GameShellState extends State<_GameShell> with WidgetsBindingObserver {
       if (_activeGame != null) {
         _lastConfig = _lastConfig.copyWith(
           hapticsEnabled: _activeGame!.hapticsNotifier.value,
+          sfxEnabled: _activeGame!.sfxNotifier.value,
+          voiceEnabled: _activeGame!.voiceNotifier.value,
         );
       }
       _activeGame = null;
