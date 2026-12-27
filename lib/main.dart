@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'game/task_clash_game.dart';
 import 'models/game_config.dart';
+import 'net/lan_multiplayer.dart';
 import 'ui/home_screen.dart';
 import 'ui/hud_overlay.dart';
+import 'ui/lan_lobby_dialog.dart';
 import 'ui/match_overlays.dart';
 
 Future<void> main() async {
@@ -48,6 +50,7 @@ class _GameShell extends StatefulWidget {
 class _GameShellState extends State<_GameShell> with WidgetsBindingObserver {
   MatchConfig _lastConfig = const MatchConfig();
   TaskClashGame? _activeGame;
+  LanSession? _activeLan;
 
   @override
   void initState() {
@@ -58,6 +61,7 @@ class _GameShellState extends State<_GameShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _activeLan?.close();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -67,7 +71,7 @@ class _GameShellState extends State<_GameShell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _enforceFullscreen();
     } else if (state == AppLifecycleState.paused && _activeGame != null) {
-      if (_activeGame!.phaseNotifier.value == MatchPhase.playing) {
+      if (!_activeGame!.isLan && _activeGame!.phaseNotifier.value == MatchPhase.playing) {
         _activeGame!.togglePause();
       }
     }
@@ -82,18 +86,45 @@ class _GameShellState extends State<_GameShell> with WidgetsBindingObserver {
   }
 
   void _startMatch(MatchConfig config) {
+    _activeLan?.close();
+    _activeLan = null;
     _enforceFullscreen();
     setState(() {
       _lastConfig = config;
       _activeGame = TaskClashGame(
-        config: config,
+        config: config.copyWith(networkRole: NetworkRole.none),
         onExitHome: _exitToHome,
       );
     });
   }
 
+  void _startLanMatch(LanLaunchPayload payload) {
+    _enforceFullscreen();
+    _activeLan = payload.session;
+
+    final game = TaskClashGame(
+      config: payload.config,
+      lanSession: payload.session,
+      onExitHome: _exitToHome,
+    );
+
+    // Rebind active session callbacks straight into the live Flame game
+    payload.session.onMessage = game.handleNetworkMessage;
+    payload.session.onDisconnected = game.handlePeerDisconnected;
+
+    setState(() {
+      _lastConfig = payload.config.copyWith(
+        controlScheme: ControlScheme.soloVsAi,
+        networkRole: NetworkRole.none,
+      );
+      _activeGame = game;
+    });
+  }
+
   void _exitToHome() {
     _enforceFullscreen();
+    _activeLan?.close();
+    _activeLan = null;
     setState(() {
       if (_activeGame != null) {
         _lastConfig = _lastConfig.copyWith(
@@ -111,20 +142,21 @@ class _GameShellState extends State<_GameShell> with WidgetsBindingObserver {
       return HomeScreen(
         initialConfig: _lastConfig,
         onStartMatch: _startMatch,
+        onStartLanMatch: _startLanMatch,
       );
     }
 
     return Scaffold(
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: GameWidget<TaskClashGame>(
+      body: SizedBox.expand(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            GameWidget<TaskClashGame>(
               key: ObjectKey(game),
               game: game,
             ),
-          ),
-          Positioned.fill(child: HudOverlay(game: game)),
-          ValueListenableBuilder<MatchPhase>(
+            HudOverlay(game: game),
+            ValueListenableBuilder<MatchPhase>(
             valueListenable: game.phaseNotifier,
             builder: (context, phase, _) {
               if (phase == MatchPhase.paused) {
@@ -133,10 +165,11 @@ class _GameShellState extends State<_GameShell> with WidgetsBindingObserver {
               if (phase == MatchPhase.matchOver) {
                 return MatchOverOverlay(game: game);
               }
-              return const SizedBox.shrink();
+              return const IgnorePointer(child: SizedBox.expand());
             },
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

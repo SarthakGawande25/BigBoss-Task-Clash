@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/fighter_profile.dart';
 import '../models/game_config.dart';
 
-/// Shared procedural vector renderer for contestant circular badges.
-/// Used both in the Flame arena and the Flutter character selector screen
-/// so every badge matches seamlessly with zero external asset files.
+/// Shared procedural vector renderer for all 8 stylized contestant badges.
+/// Zero external image files required.
 void paintFighterBadge(
   Canvas canvas, {
   required Offset center,
@@ -35,13 +34,12 @@ void paintFighterBadge(
       center: const Alignment(0, -0.3),
       radius: 1.0,
       colors: [
-        Color.lerp(const Color(0xFF28134A), profile.accent, 0.25)!,
+        Color.lerp(const Color(0xFF28134A), profile.accent, 0.28)!,
         const Color(0xFF120824),
       ],
     ).createShader(Rect.fromCircle(center: center, radius: innerR));
   canvas.drawCircle(center, innerR, innerPaint);
 
-  // Clip portrait inside inner medallion
   canvas.save();
   canvas.clipPath(
     Path()..addOval(Rect.fromCircle(center: center, radius: innerR)),
@@ -55,10 +53,10 @@ void paintFighterBadge(
   );
   canvas.drawOval(
     shoulderRect,
-    Paint()..color = Color.lerp(team.dark, team.primary, 0.45)!,
+    Paint()..color = Color.lerp(team.dark, profile.accent, 0.28)!,
   );
 
-  // Stylized collar V in accent gold/white
+  // Collar / hoodie V trim
   final collarPath = Path()
     ..moveTo(center.dx - radius * 0.20, center.dy + radius * 0.34)
     ..lineTo(center.dx, center.dy + radius * 0.60)
@@ -66,50 +64,293 @@ void paintFighterBadge(
     ..close();
   canvas.drawPath(collarPath, Paint()..color = profile.accent);
 
-  // Head
   final headCenter = Offset(center.dx, center.dy - radius * 0.01);
   final headR = radius * 0.34;
-  canvas.drawCircle(
-    headCenter,
-    headR,
-    Paint()..color = profile.skinTone,
-  );
 
-  // Hair base
-  final hairPaint = Paint()..color = profile.hairColor;
-  final hairPath = Path()
-    ..addArc(
-      Rect.fromCircle(
-        center: Offset(headCenter.dx, headCenter.dy - headR * 0.14),
-        radius: headR * 1.08,
+  // Back hair / dreadlocks (drawn behind head for MC Stan)
+  if (profile.avatarStyle == AvatarStyle.stanDreads) {
+    final dreadPaint = Paint()
+      ..color = profile.hairColor
+      ..strokeWidth = math.max(2.2, headR * 0.24)
+      ..strokeCap = StrokeCap.round;
+    for (int i = -3; i <= 3; i++) {
+      final dx = i * headR * 0.30;
+      canvas.drawLine(
+        Offset(headCenter.dx + dx * 0.85, headCenter.dy - headR * 0.45),
+        Offset(headCenter.dx + dx * 1.25, headCenter.dy + headR * 1.05),
+        dreadPaint,
+      );
+      // Gold/pink bead tips
+      if (i.abs() >= 1) {
+        canvas.drawCircle(
+          Offset(headCenter.dx + dx * 1.22, headCenter.dy + headR * 0.86),
+          math.max(1.0, headR * 0.11),
+          Paint()..color = i.isEven ? const Color(0xFFFFD84D) : profile.accent,
+        );
+      }
+    }
+    // Iced chain necklace
+    canvas.drawArc(
+      Rect.fromCenter(
+        center: Offset(center.dx, center.dy + radius * 0.44),
+        width: radius * 0.68,
+        height: radius * 0.36,
       ),
-      math.pi * 0.95,
-      math.pi * 1.10,
-    )
-    ..close();
-  canvas.drawPath(hairPath, hairPaint);
+      0.15,
+      math.pi - 0.30,
+      false,
+      Paint()
+        ..color = const Color(0xFFEBF6FF)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.5, radius * 0.06),
+    );
+  }
 
-  // Subtle smile / confident smirk
+  // Head
+  canvas.drawCircle(headCenter, headR, Paint()..color = profile.skinTone);
+
+  // Base hair cap (except beanie/cap/dreads which draw custom tops)
+  if (profile.avatarStyle != AvatarStyle.stanDreads) {
+    final hairPaint = Paint()..color = profile.hairColor;
+    final hairPath = Path()
+      ..addArc(
+        Rect.fromCircle(
+          center: Offset(headCenter.dx, headCenter.dy - headR * 0.14),
+          radius: headR * 1.08,
+        ),
+        math.pi * 0.94,
+        math.pi * 1.12,
+      )
+      ..close();
+    canvas.drawPath(hairPath, hairPaint);
+  }
+
+  // Confident mouth / smirk
   final mouthPaint = Paint()
     ..color = const Color(0xFF4A251B)
     ..style = PaintingStyle.stroke
-    ..strokeWidth = math.max(1.2, radius * 0.06)
+    ..strokeWidth = math.max(1.2, radius * 0.055)
     ..strokeCap = StrokeCap.round;
   canvas.drawArc(
     Rect.fromCenter(
       center: Offset(headCenter.dx, headCenter.dy + headR * 0.28),
       width: headR * 0.56,
-      height: headR * 0.36,
+      height: headR * 0.34,
     ),
     0.15,
-    math.pi - 0.3,
+    math.pi - 0.30,
     false,
     mouthPaint,
   );
 
-  // Character-specific signature accessory
+  // Character-specific stylized features
   switch (profile.avatarStyle) {
-    case AvatarStyle.captainCrown:
+    case AvatarStyle.scoutHeadset:
+      // Focused eyes + neon pro-gamer headset & mic boom
+      _drawEyes(canvas, headCenter, headR, fierce: true);
+      final hsBand = Paint()
+        ..color = const Color(0xFF1F262E)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(2.0, headR * 0.26);
+      canvas.drawArc(
+        Rect.fromCircle(
+          center: Offset(headCenter.dx, headCenter.dy - headR * 0.08),
+          radius: headR * 1.16,
+        ),
+        math.pi * 1.02,
+        math.pi * 0.96,
+        false,
+        hsBand,
+      );
+      // Ear cups with neon green LED ring
+      for (final side in [-1.0, 1.0]) {
+        final cup = Rect.fromCenter(
+          center: Offset(headCenter.dx + side * headR * 1.04, headCenter.dy + headR * 0.04),
+          width: headR * 0.42,
+          height: headR * 0.72,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(cup, Radius.circular(headR * 0.16)),
+          Paint()..color = const Color(0xFF1B2028),
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(cup, Radius.circular(headR * 0.16)),
+          Paint()
+            ..color = profile.accent
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(1.0, headR * 0.10),
+        );
+      }
+      // Boom mic to chin
+      canvas.drawLine(
+        Offset(headCenter.dx - headR * 0.95, headCenter.dy + headR * 0.22),
+        Offset(headCenter.dx - headR * 0.25, headCenter.dy + headR * 0.56),
+        Paint()
+          ..color = const Color(0xFF1F262E)
+          ..strokeWidth = math.max(1.2, headR * 0.12)
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawCircle(
+        Offset(headCenter.dx - headR * 0.25, headCenter.dy + headR * 0.56),
+        math.max(1.2, headR * 0.12),
+        Paint()..color = profile.accent,
+      );
+      break;
+
+    case AvatarStyle.stanDreads:
+      // Top dreads tuft + oversized drip shades
+      for (int i = -2; i <= 2; i++) {
+        final dx = i * headR * 0.30;
+        canvas.drawLine(
+          Offset(headCenter.dx + dx * 0.65, headCenter.dy - headR * 0.95),
+          Offset(headCenter.dx + dx * 1.05, headCenter.dy - headR * 0.42),
+          Paint()
+            ..color = profile.hairColor
+            ..strokeWidth = math.max(2.2, headR * 0.26)
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+      _drawSunglasses(canvas, headCenter, headR, rimColor: profile.accent);
+      // Tiny diamond pendant
+      final d = Path()
+        ..moveTo(center.dx, center.dy + radius * 0.52)
+        ..lineTo(center.dx + radius * 0.08, center.dy + radius * 0.60)
+        ..lineTo(center.dx, center.dy + radius * 0.68)
+        ..lineTo(center.dx - radius * 0.08, center.dy + radius * 0.60)
+        ..close();
+      canvas.drawPath(d, Paint()..color = const Color(0xFFE9FAFF));
+      break;
+
+    case AvatarStyle.dsaCap:
+      // Forward streetwear cap with fiery accent brim + cool visor eyes
+      _drawEyes(canvas, headCenter, headR, fierce: true);
+      final capRect = Rect.fromCenter(
+        center: Offset(headCenter.dx, headCenter.dy - headR * 0.58),
+        width: headR * 2.15,
+        height: headR * 1.15,
+      );
+      canvas.drawArc(capRect, math.pi, math.pi, true, Paint()..color = const Color(0xFF1A1423));
+      // Cap bill
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(headCenter.dx + headR * 0.16, headCenter.dy - headR * 0.52),
+            width: headR * 2.15,
+            height: headR * 0.28,
+          ),
+          Radius.circular(headR * 0.14),
+        ),
+        Paint()..color = profile.accent,
+      );
+      // Glowing streak badge on cap
+      canvas.drawCircle(
+        Offset(headCenter.dx, headCenter.dy - headR * 0.85),
+        headR * 0.18,
+        Paint()..color = profile.accent,
+      );
+      // Small beard trim
+      canvas.drawArc(
+        Rect.fromCircle(center: headCenter, radius: headR * 0.92),
+        0.35,
+        math.pi - 0.70,
+        false,
+        Paint()
+          ..color = profile.hairColor.withValues(alpha: 0.78)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(1.2, headR * 0.14),
+      );
+      break;
+
+    case AvatarStyle.qaziAviators:
+      // Smooth styled sweep + classic gold-rim aviators
+      canvas.drawArc(
+        Rect.fromCenter(
+          center: Offset(headCenter.dx - headR * 0.12, headCenter.dy - headR * 0.72),
+          width: headR * 1.85,
+          height: headR * 0.95,
+        ),
+        math.pi * 1.02,
+        math.pi * 0.95,
+        true,
+        Paint()..color = profile.hairColor,
+      );
+      _drawSunglasses(canvas, headCenter, headR, rimColor: const Color(0xFFFFD86A), lensTint: const Color(0xFF0A2A3B));
+      break;
+
+    case AvatarStyle.munawarSpecs:
+      // Crisp curls + signature round spectacles + subtle beard
+      for (int i = -2; i <= 2; i++) {
+        canvas.drawCircle(
+          Offset(headCenter.dx + i * headR * 0.34, headCenter.dy - headR * 0.84 + i.abs() * headR * 0.08),
+          headR * 0.28,
+          Paint()..color = profile.hairColor,
+        );
+      }
+      _drawEyes(canvas, headCenter, headR);
+      final specPaint = Paint()
+        ..color = profile.accent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.2, radius * 0.055);
+      canvas.drawCircle(
+        Offset(headCenter.dx - headR * 0.36, headCenter.dy - headR * 0.02),
+        headR * 0.29,
+        specPaint,
+      );
+      canvas.drawCircle(
+        Offset(headCenter.dx + headR * 0.36, headCenter.dy - headR * 0.02),
+        headR * 0.29,
+        specPaint,
+      );
+      canvas.drawLine(
+        Offset(headCenter.dx - headR * 0.07, headCenter.dy - headR * 0.02),
+        Offset(headCenter.dx + headR * 0.07, headCenter.dy - headR * 0.02),
+        specPaint,
+      );
+      canvas.drawArc(
+        Rect.fromCircle(center: headCenter, radius: headR * 0.94),
+        0.4,
+        math.pi - 0.8,
+        false,
+        Paint()
+          ..color = profile.hairColor.withValues(alpha: 0.8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(1.2, headR * 0.16),
+      );
+      break;
+
+    case AvatarStyle.elvishShades:
+      // Thick gold chain + retro gold shades + spiky hair
+      final chainPaint = Paint()
+        ..color = const Color(0xFFFFD84D)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.8, radius * 0.085)
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        Rect.fromCenter(
+          center: Offset(center.dx, center.dy + radius * 0.44),
+          width: radius * 0.72,
+          height: radius * 0.42,
+        ),
+        0.15,
+        math.pi - 0.30,
+        false,
+        chainPaint,
+      );
+      // Hair spike silhouette
+      final spikes = Path()
+        ..moveTo(headCenter.dx - headR * 0.95, headCenter.dy - headR * 0.55)
+        ..lineTo(headCenter.dx - headR * 0.55, headCenter.dy - headR * 1.18)
+        ..lineTo(headCenter.dx - headR * 0.10, headCenter.dy - headR * 0.88)
+        ..lineTo(headCenter.dx + headR * 0.25, headCenter.dy - headR * 1.24)
+        ..lineTo(headCenter.dx + headR * 0.75, headCenter.dy - headR * 0.85)
+        ..lineTo(headCenter.dx + headR * 0.98, headCenter.dy - headR * 0.50)
+        ..close();
+      canvas.drawPath(spikes, Paint()..color = profile.hairColor);
+      _drawSunglasses(canvas, headCenter, headR, rimColor: profile.accent);
+      break;
+
+    case AvatarStyle.hinaCrown:
+      // Glam cat-eye star shades + showstopper crown
       _drawEyes(canvas, headCenter, headR);
       final crown = Path()
         ..moveTo(headCenter.dx - headR * 0.72, headCenter.dy - headR * 0.76)
@@ -120,67 +361,30 @@ void paintFighterBadge(
         ..lineTo(headCenter.dx + headR * 0.85, headCenter.dy - headR * 1.48)
         ..lineTo(headCenter.dx + headR * 0.72, headCenter.dy - headR * 0.76)
         ..close();
-      canvas.drawPath(crown, Paint()..color = profile.accent);
+      canvas.drawPath(crown, Paint()..color = const Color(0xFFFFD84D));
       canvas.drawPath(
         crown,
         Paint()
-          ..color = const Color(0xFF7A4E00)
+          ..color = profile.accent
           ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(0.8, radius * 0.03),
+          ..strokeWidth = math.max(0.9, radius * 0.035),
+      );
+      _drawStar(
+        canvas,
+        Offset(headCenter.dx - headR * 0.36, headCenter.dy - headR * 0.02),
+        headR * 0.29,
+        profile.accent,
+      );
+      _drawStar(
+        canvas,
+        Offset(headCenter.dx + headR * 0.36, headCenter.dy - headR * 0.02),
+        headR * 0.29,
+        profile.accent,
       );
       break;
 
-    case AvatarStyle.dramaShades:
-      // Glam cat-eye sunglasses + little gold earring dots
-      final shadePaint = Paint()..color = const Color(0xFF14091E);
-      final rimPaint = Paint()
-        ..color = profile.accent
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.0, radius * 0.045);
-      final leftL = Rect.fromCenter(
-        center: Offset(headCenter.dx - headR * 0.38, headCenter.dy - headR * 0.04),
-        width: headR * 0.62,
-        height: headR * 0.42,
-      );
-      final rightL = Rect.fromCenter(
-        center: Offset(headCenter.dx + headR * 0.38, headCenter.dy - headR * 0.04),
-        width: headR * 0.62,
-        height: headR * 0.42,
-      );
-      canvas.drawOval(leftL, shadePaint);
-      canvas.drawOval(rightL, shadePaint);
-      canvas.drawOval(leftL, rimPaint);
-      canvas.drawOval(rightL, rimPaint);
-      canvas.drawLine(
-        Offset(headCenter.dx - headR * 0.08, headCenter.dy - headR * 0.06),
-        Offset(headCenter.dx + headR * 0.08, headCenter.dy - headR * 0.06),
-        rimPaint,
-      );
-      // Glint lines on shades
-      final glint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.65)
-        ..strokeWidth = math.max(0.9, radius * 0.03)
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(
-        Offset(leftL.left + leftL.width * 0.25, leftL.top + leftL.height * 0.22),
-        Offset(leftL.left + leftL.width * 0.45, leftL.bottom - leftL.height * 0.25),
-        glint,
-      );
-      canvas.drawCircle(
-        Offset(headCenter.dx - headR * 0.98, headCenter.dy + headR * 0.32),
-        headR * 0.14,
-        Paint()..color = profile.accent,
-      );
-      canvas.drawCircle(
-        Offset(headCenter.dx + headR * 0.98, headCenter.dy + headR * 0.32),
-        headR * 0.14,
-        Paint()..color = profile.accent,
-      );
-      break;
-
-    case AvatarStyle.tankHeadband:
-      _drawEyes(canvas, headCenter, headR, fierce: true);
-      // Bold athletic headband
+    case AvatarStyle.abduHeadband:
+      _drawEyes(canvas, headCenter, headR);
       final band = RRect.fromRectAndRadius(
         Rect.fromCenter(
           center: Offset(headCenter.dx, headCenter.dy - headR * 0.56),
@@ -190,7 +394,6 @@ void paintFighterBadge(
         Radius.circular(headR * 0.2),
       );
       canvas.drawRRect(band, Paint()..color = profile.accent);
-      // Center emblem stripe
       canvas.drawRect(
         Rect.fromCenter(
           center: Offset(headCenter.dx, headCenter.dy - headR * 0.56),
@@ -198,75 +401,6 @@ void paintFighterBadge(
           height: headR * 0.42,
         ),
         Paint()..color = Colors.white,
-      );
-      break;
-
-    case AvatarStyle.sprinterVisor:
-      // Glowing neon visor across eyes
-      final visor = RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(headCenter.dx, headCenter.dy - headR * 0.04),
-          width: headR * 1.65,
-          height: headR * 0.44,
-        ),
-        Radius.circular(headR * 0.22),
-      );
-      canvas.drawRRect(
-        visor,
-        Paint()
-          ..shader = LinearGradient(
-            colors: [
-              profile.accent,
-              Colors.white,
-              profile.accent,
-            ],
-          ).createShader(visor.outerRect),
-      );
-      canvas.drawRRect(
-        visor,
-        Paint()
-          ..color = const Color(0xFF063829)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(1.0, radius * 0.04),
-      );
-      break;
-
-    case AvatarStyle.strategistSpecs:
-      _drawEyes(canvas, headCenter, headR);
-      final specPaint = Paint()
-        ..color = profile.accent
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.2, radius * 0.055);
-      canvas.drawCircle(
-        Offset(headCenter.dx - headR * 0.36, headCenter.dy - headR * 0.02),
-        headR * 0.28,
-        specPaint,
-      );
-      canvas.drawCircle(
-        Offset(headCenter.dx + headR * 0.36, headCenter.dy - headR * 0.02),
-        headR * 0.28,
-        specPaint,
-      );
-      canvas.drawLine(
-        Offset(headCenter.dx - headR * 0.08, headCenter.dy - headR * 0.02),
-        Offset(headCenter.dx + headR * 0.08, headCenter.dy - headR * 0.02),
-        specPaint,
-      );
-      break;
-
-    case AvatarStyle.showstopperStar:
-      // Star-shaped party shades
-      _drawStar(
-        canvas,
-        Offset(headCenter.dx - headR * 0.36, headCenter.dy - headR * 0.02),
-        headR * 0.34,
-        profile.accent,
-      );
-      _drawStar(
-        canvas,
-        Offset(headCenter.dx + headR * 0.36, headCenter.dy - headR * 0.02),
-        headR * 0.34,
-        profile.accent,
       );
       break;
   }
@@ -291,7 +425,6 @@ void paintFighterBadge(
       ..strokeWidth = math.max(1.5, radius * 0.09),
   );
 
-  // Subtle top glossy arc
   if (showInnerShine) {
     final shinePaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.20)
@@ -306,6 +439,48 @@ void paintFighterBadge(
       shinePaint,
     );
   }
+}
+
+void _drawSunglasses(
+  Canvas canvas,
+  Offset headCenter,
+  double headR, {
+  required Color rimColor,
+  Color lensTint = const Color(0xFF14091E),
+}) {
+  final shadePaint = Paint()..color = lensTint;
+  final rimPaint = Paint()
+    ..color = rimColor
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = math.max(1.0, headR * 0.13);
+  final leftL = Rect.fromCenter(
+    center: Offset(headCenter.dx - headR * 0.38, headCenter.dy - headR * 0.03),
+    width: headR * 0.64,
+    height: headR * 0.44,
+  );
+  final rightL = Rect.fromCenter(
+    center: Offset(headCenter.dx + headR * 0.38, headCenter.dy - headR * 0.03),
+    width: headR * 0.64,
+    height: headR * 0.44,
+  );
+  canvas.drawOval(leftL, shadePaint);
+  canvas.drawOval(rightL, shadePaint);
+  canvas.drawOval(leftL, rimPaint);
+  canvas.drawOval(rightL, rimPaint);
+  canvas.drawLine(
+    Offset(headCenter.dx - headR * 0.07, headCenter.dy - headR * 0.06),
+    Offset(headCenter.dx + headR * 0.07, headCenter.dy - headR * 0.06),
+    rimPaint,
+  );
+  final glint = Paint()
+    ..color = Colors.white.withValues(alpha: 0.62)
+    ..strokeWidth = math.max(0.8, headR * 0.08)
+    ..strokeCap = StrokeCap.round;
+  canvas.drawLine(
+    Offset(leftL.left + leftL.width * 0.25, leftL.top + leftL.height * 0.22),
+    Offset(leftL.left + leftL.width * 0.45, leftL.bottom - leftL.height * 0.25),
+    glint,
+  );
 }
 
 void _drawEyes(Canvas canvas, Offset headCenter, double headR,
@@ -367,7 +542,6 @@ void _drawStar(Canvas canvas, Offset center, double outerR, Color color) {
   );
 }
 
-/// CustomPainter for rendering the iconic stylized reality-TV eye emblem.
 class StudioEyePainter extends CustomPainter {
   final double phase;
   const StudioEyePainter({this.phase = 0});
@@ -378,20 +552,17 @@ class StudioEyePainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    // Soft outer gold aura
     final auraPaint = Paint()
       ..color = const Color(0xFFFFB72B).withValues(alpha: 0.22 + 0.08 * math.sin(phase * 2))
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, h * 0.22);
     canvas.drawOval(Rect.fromCenter(center: c, width: w * 0.96, height: h * 0.72), auraPaint);
 
-    // Eye outer almond path
     final eyePath = Path()
       ..moveTo(c.dx - w * 0.47, c.dy)
       ..quadraticBezierTo(c.dx, c.dy - h * 0.62, c.dx + w * 0.47, c.dy)
       ..quadraticBezierTo(c.dx, c.dy + h * 0.62, c.dx - w * 0.47, c.dy)
       ..close();
 
-    // Dark iris background fill
     canvas.drawPath(
       eyePath,
       Paint()
@@ -403,7 +574,6 @@ class StudioEyePainter extends CustomPainter {
     canvas.save();
     canvas.clipPath(eyePath);
 
-    // Iris rings
     final irisR = h * 0.34;
     canvas.drawCircle(
       c,
@@ -415,7 +585,6 @@ class StudioEyePainter extends CustomPainter {
         ).createShader(Rect.fromCircle(center: c, radius: irisR * 1.18)),
     );
 
-    // Radial iris rays
     final rayPaint = Paint()
       ..color = const Color(0xFFFFF4B8).withValues(alpha: 0.35)
       ..strokeWidth = 1.2;
@@ -428,9 +597,7 @@ class StudioEyePainter extends CustomPainter {
       );
     }
 
-    // Pupil
     canvas.drawCircle(c, irisR * 0.48, Paint()..color = const Color(0xFF0A0318));
-    // Studio highlight
     canvas.drawCircle(
       Offset(c.dx - irisR * 0.24, c.dy - irisR * 0.22),
       irisR * 0.19,
@@ -444,7 +611,6 @@ class StudioEyePainter extends CustomPainter {
 
     canvas.restore();
 
-    // Gleaming gold rim
     canvas.drawPath(
       eyePath,
       Paint()

@@ -2,10 +2,19 @@ import 'package:flutter/material.dart';
 import '../game/task_clash_game.dart';
 import '../models/game_config.dart';
 
-class HudOverlay extends StatelessWidget {
+class HudOverlay extends StatefulWidget {
   final TaskClashGame game;
 
   const HudOverlay({super.key, required this.game});
+
+  @override
+  State<HudOverlay> createState() => _HudOverlayState();
+}
+
+class _HudOverlayState extends State<HudOverlay> {
+  bool _emotesOpen = false;
+
+  TaskClashGame get game => widget.game;
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +29,6 @@ class HudOverlay extends StatelessWidget {
             right: 14,
             child: Row(
               children: [
-                // Home / back button
                 _HudIconButton(
                   icon: Icons.home_rounded,
                   onTap: game.onExitHome,
@@ -34,8 +42,34 @@ class HudOverlay extends StatelessWidget {
                     accent: on ? const Color(0xFFFFD86A) : Colors.white54,
                   ),
                 ),
+                if (game.isLan) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0E2B2A).withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFF39FF9E)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.wifi, size: 13, color: Color(0xFF39FF9E)),
+                        SizedBox(width: 4),
+                        Text(
+                          'LIVE',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.8,
+                            color: Color(0xFF39FF9E),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const Spacer(),
-                // Center scoreboard capsule: BLUE [• • •] R1 [• • •] RED
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   decoration: BoxDecoration(
@@ -119,16 +153,104 @@ class HudOverlay extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                _HudIconButton(
-                  icon: Icons.refresh_rounded,
-                  onTap: game.startNewMatch,
-                ),
-                const SizedBox(width: 8),
-                _HudIconButton(
-                  icon: Icons.pause_rounded,
-                  onTap: game.togglePause,
-                ),
+                if (!game.isLanClient) ...[
+                  _HudIconButton(
+                    icon: Icons.refresh_rounded,
+                    onTap: game.startNewMatch,
+                  ),
+                  const SizedBox(width: 8),
+                  _HudIconButton(
+                    icon: Icons.pause_rounded,
+                    onTap: game.togglePause,
+                  ),
+                ],
               ],
+            ),
+          ),
+
+          // Live interaction Emote / Taunt bar (bottom-center, out of thumb paths)
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _emotesOpen
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF120624).withValues(alpha: 0.90),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: const Color(0xFFFFC13B).withValues(alpha: 0.72),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ...QuickEmote.list.map((emote) => Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 3),
+                                child: GestureDetector(
+                                  onTap: () {
+                                    game.sendEmote(emote.id);
+                                    setState(() => _emotesOpen = false);
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: emote.color.withValues(alpha: 0.22),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(color: emote.color.withValues(alpha: 0.85)),
+                                    ),
+                                    child: Text(
+                                      '${emote.badge} ${emote.label}',
+                                      style: const TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              )),
+                          GestureDetector(
+                            onTap: () => setState(() => _emotesOpen = false),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 4),
+                              child: Icon(Icons.close_rounded, color: Colors.white70, size: 17),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : GestureDetector(
+                      onTap: () => setState(() => _emotesOpen = true),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF14072A).withValues(alpha: 0.84),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: const Color(0xFFFFC13B).withValues(alpha: 0.65),
+                            width: 1.4,
+                          ),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.chat_bubble_outline_rounded, size: 14, color: Color(0xFFFFD86A)),
+                            SizedBox(width: 5),
+                            Text(
+                              'EMOTE',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1.0,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
             ),
           ),
 
@@ -168,7 +290,7 @@ class HudOverlay extends StatelessWidget {
                           child: Text(
                             text,
                             style: TextStyle(
-                              fontSize: text.length <= 2 ? 44 : 28,
+                              fontSize: text.length <= 2 ? 44 : 26,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 2.0,
                               color: color,

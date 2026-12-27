@@ -4,15 +4,18 @@ import 'package:flutter/services.dart';
 import '../models/fighter_profile.dart';
 import '../models/game_config.dart';
 import 'badge_painter.dart';
+import 'lan_lobby_dialog.dart';
 
 class HomeScreen extends StatefulWidget {
   final MatchConfig initialConfig;
   final ValueChanged<MatchConfig> onStartMatch;
+  final ValueChanged<LanLaunchPayload> onStartLanMatch;
 
   const HomeScreen({
     super.key,
     required this.initialConfig,
     required this.onStartMatch,
+    required this.onStartLanMatch,
   });
 
   @override
@@ -24,6 +27,7 @@ class _HomeScreenState extends State<HomeScreen>
   late MatchConfig _config;
   late AnimationController _anim;
   int _editingSlot = 0; // 0 = P1, 1 = P2 (used in 2P Split mode)
+  bool _showLanLobby = false;
 
   @override
   void initState() {
@@ -70,7 +74,6 @@ class _HomeScreenState extends State<HomeScreen>
           final phase = _anim.value * math.pi * 2;
           return Stack(
             children: [
-              // Animated reality-TV studio backdrop
               Positioned.fill(
                 child: CustomPaint(painter: _HomeBackdropPainter(phase: phase)),
               ),
@@ -78,23 +81,23 @@ class _HomeScreenState extends State<HomeScreen>
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final compact = constraints.maxHeight < 420;
-                    final padH = compact ? 14.0 : 22.0;
-                    final padV = compact ? 8.0 : 14.0;
+                    final padH = compact ? 12.0 : 20.0;
+                    final padV = compact ? 7.0 : 12.0;
                     return Padding(
                       padding: EdgeInsets.symmetric(horizontal: padH, vertical: padV),
                       child: Column(
                         children: [
                           _buildHeader(compact, phase),
-                          SizedBox(height: compact ? 8 : 12),
+                          SizedBox(height: compact ? 7 : 11),
                           Expanded(
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 SizedBox(
-                                  width: (constraints.maxWidth * 0.34).clamp(210.0, 315.0),
+                                  width: (constraints.maxWidth * 0.34).clamp(215.0, 315.0),
                                   child: _buildModeCard(compact),
                                 ),
-                                SizedBox(width: compact ? 10 : 14),
+                                SizedBox(width: compact ? 9 : 13),
                                 Expanded(
                                   child: _buildContestantCard(
                                     compact: compact,
@@ -105,7 +108,7 @@ class _HomeScreenState extends State<HomeScreen>
                               ],
                             ),
                           ),
-                          SizedBox(height: compact ? 8 : 12),
+                          SizedBox(height: compact ? 7 : 11),
                           _buildFooter(compact, phase),
                         ],
                       ),
@@ -113,6 +116,17 @@ class _HomeScreenState extends State<HomeScreen>
                   },
                 ),
               ),
+              if (_showLanLobby)
+                Positioned.fill(
+                  child: LanLobbyOverlay(
+                    baseConfig: _config,
+                    onClose: () => setState(() => _showLanLobby = false),
+                    onConnected: (payload) {
+                      setState(() => _showLanLobby = false);
+                      widget.onStartLanMatch(payload);
+                    },
+                  ),
+                ),
             ],
           );
         },
@@ -124,64 +138,102 @@ class _HomeScreenState extends State<HomeScreen>
     return Row(
       children: [
         CustomPaint(
-          size: Size(compact ? 58 : 74, compact ? 36 : 46),
+          size: Size(compact ? 54 : 70, compact ? 34 : 44),
           painter: StudioEyePainter(phase: phase),
         ),
         SizedBox(width: compact ? 8 : 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ShaderMask(
-              shaderCallback: (bounds) => const LinearGradient(
-                colors: [
-                  Color(0xFFFFF3B0),
-                  Color(0xFFFFC13B),
-                  Color(0xFFFF7A2F),
-                  Color(0xFFFFE57F),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: ShaderMask(
+                      shaderCallback: (bounds) => const LinearGradient(
+                        colors: [
+                          Color(0xFFFFF3B0),
+                          Color(0xFFFFC13B),
+                          Color(0xFFFF7A2F),
+                          Color(0xFFFFE57F),
+                        ],
+                      ).createShader(bounds),
+                      child: Text(
+                        'BIGG BOSS: TASK CLASH',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: compact ? 18.5 : 25,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.4,
+                          color: Colors.white,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF39FF9E), Color(0xFF1CC8FF)],
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      'v2.0',
+                      style: TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF0A0318),
+                      ),
+                    ),
+                  ),
                 ],
-              ).createShader(bounds),
-              child: Text(
-                'BIGG BOSS: TASK CLASH',
-                style: TextStyle(
-                  fontSize: compact ? 20 : 26,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.6,
-                  color: Colors.white,
-                  height: 1.0,
-                ),
               ),
-            ),
-            const SizedBox(height: 3),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFF385C),
-                    shape: BoxShape.circle,
+              const SizedBox(height: 2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFFF385C),
+                      shape: BoxShape.circle,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  'GARDEN AREA • RING-OUT SHOWDOWN',
-                  style: TextStyle(
-                    fontSize: compact ? 9.5 : 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.8,
-                    color: const Color(0xFFFFD87A).withValues(alpha: 0.86),
+                  const SizedBox(width: 5),
+                  Text(
+                    '8 ALL-STARS • UNIQUE POWERS • WI-FI & SPLIT PLAY',
+                    style: TextStyle(
+                      fontSize: compact ? 8.8 : 10.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.4,
+                      color: const Color(0xFFFFD87A).withValues(alpha: 0.88),
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
-        const Spacer(),
+        const SizedBox(width: 8),
+        _buildPillToggle(
+          icon: Icons.wifi_tethering_rounded,
+          label: 'WI-FI PLAY',
+          active: true,
+          accent: const Color(0xFF42F5FF),
+          compact: compact,
+          onTap: () => setState(() => _showLanLobby = true),
+        ),
+        const SizedBox(width: 6),
         _buildPillToggle(
           icon: _config.hapticsEnabled ? Icons.vibration : Icons.phonelink_erase,
-          label: _config.hapticsEnabled ? 'HAPTICS ON' : 'HAPTICS OFF',
+          label: _config.hapticsEnabled ? 'VIBE' : 'MUTE',
           active: _config.hapticsEnabled,
           compact: compact,
           onTap: () {
@@ -197,7 +249,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   Widget _buildModeCard(bool compact) {
     return _StudioCard(
-      padding: EdgeInsets.all(compact ? 10 : 14),
+      padding: EdgeInsets.all(compact ? 9 : 13),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -206,7 +258,7 @@ class _HomeScreenState extends State<HomeScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _sectionLabel('MATCH MODE', compact),
-              SizedBox(height: compact ? 5 : 7),
+              SizedBox(height: compact ? 4 : 6),
               Row(
                 children: [
                   Expanded(
@@ -222,7 +274,7 @@ class _HomeScreenState extends State<HomeScreen>
                       },
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 7),
                   Expanded(
                     child: _selectorChip(
                       label: '2v2',
@@ -243,13 +295,13 @@ class _HomeScreenState extends State<HomeScreen>
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _sectionLabel('CONTROLS', compact),
-              SizedBox(height: compact ? 5 : 7),
+              _sectionLabel('HOW TO PLAY', compact),
+              SizedBox(height: compact ? 4 : 6),
               Row(
                 children: [
                   Expanded(
                     child: _selectorChip(
-                      label: '1P vs AI',
+                      label: '1P AI',
                       sub: 'SOLO',
                       selected: !_isSplit,
                       accent: const Color(0xFF39FFBE),
@@ -260,16 +312,17 @@ class _HomeScreenState extends State<HomeScreen>
                           _editingSlot = 0;
                           _config = _config.copyWith(
                             controlScheme: ControlScheme.soloVsAi,
+                            networkRole: NetworkRole.none,
                           );
                         });
                       },
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 5),
                   Expanded(
                     child: _selectorChip(
                       label: '2P SPLIT',
-                      sub: 'SAME DEVICE',
+                      sub: '1 DEVICE',
                       selected: _isSplit,
                       accent: const Color(0xFF42F5FF),
                       compact: compact,
@@ -278,9 +331,21 @@ class _HomeScreenState extends State<HomeScreen>
                         setState(() {
                           _config = _config.copyWith(
                             controlScheme: ControlScheme.splitTwoPlayer,
+                            networkRole: NetworkRole.none,
                           );
                         });
                       },
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: _selectorChip(
+                      label: 'WI-FI',
+                      sub: '2 PHONES',
+                      selected: false,
+                      accent: const Color(0xFFFFD84D),
+                      compact: compact,
+                      onTap: () => setState(() => _showLanLobby = true),
                     ),
                   ),
                 ],
@@ -291,17 +356,13 @@ class _HomeScreenState extends State<HomeScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _sectionLabel(_isSplit ? 'SELECT PLAYER SLOT' : 'YOUR TEAM', compact),
-              SizedBox(height: compact ? 5 : 7),
+              SizedBox(height: compact ? 4 : 6),
               if (!_isSplit)
                 Row(
                   children: [
-                    Expanded(
-                      child: _teamChip(TeamSide.blue, compact),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _teamChip(TeamSide.red, compact),
-                    ),
+                    Expanded(child: _teamChip(TeamSide.blue, compact)),
+                    const SizedBox(width: 7),
+                    Expanded(child: _teamChip(TeamSide.red, compact)),
                   ],
                 )
               else
@@ -320,7 +381,7 @@ class _HomeScreenState extends State<HomeScreen>
                         },
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 7),
                     Expanded(
                       child: _selectorChip(
                         label: 'P2 RED',
@@ -364,11 +425,11 @@ class _HomeScreenState extends State<HomeScreen>
     required TeamSide activeTeam,
   }) {
     final slotLabel = _isSplit
-        ? (_editingSlot == 0 ? 'P1 (BLUE) CONTESTANT' : 'P2 (RED) CONTESTANT')
-        : 'PICK YOUR CONTESTANT';
+        ? (_editingSlot == 0 ? 'P1 (BLUE) FIGHTER' : 'P2 (RED) FIGHTER')
+        : 'ALL-STAR ROSTER (8)';
 
     return _StudioCard(
-      padding: EdgeInsets.all(compact ? 10 : 14),
+      padding: EdgeInsets.all(compact ? 9 : 13),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -382,17 +443,17 @@ class _HomeScreenState extends State<HomeScreen>
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      color: activeTeam.primary.withValues(alpha: 0.2),
+                      color: activeProfile.accent.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: activeTeam.primary.withValues(alpha: 0.7)),
+                      border: Border.all(color: activeProfile.accent.withValues(alpha: 0.85)),
                     ),
                     child: Text(
-                      '${activeProfile.name} • ${activeProfile.role.toUpperCase()}',
+                      '${activeProfile.name} • ${activeProfile.powerName}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: compact ? 8.5 : 10,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w900,
                         letterSpacing: 0.5,
                         color: Colors.white,
                       ),
@@ -402,116 +463,159 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ],
           ),
-          SizedBox(height: compact ? 7 : 10),
+          SizedBox(height: compact ? 5 : 8),
+          // 4 x 2 responsive grid for all 8 real-life-inspired contestants
           Expanded(
             child: LayoutBuilder(
               builder: (context, c) {
-                final badgePad = compact ? 4.0 : 6.0;
-                final perSlotW = c.maxWidth / 6.0;
+                const cols = 4;
+                const rows = 2;
+                final cellW = c.maxWidth / cols;
+                final cellH = c.maxHeight / rows;
                 final badgeSize = math.min(
-                  perSlotW - badgePad * 2 - 12.0,
-                  c.maxHeight - (compact ? 28 : 34),
-                ).clamp(36.0, 82.0);
-                return Row(
-                  children: FighterProfile.roster.map((profile) {
-                    final isP1 = _config.p1ProfileId == profile.id;
-                    final isP2 = _isSplit && _config.p2ProfileId == profile.id;
-                    final selected = _isSplit
-                        ? (_editingSlot == 0 ? isP1 : isP2)
-                        : isP1;
-                    final badgeTeam = isP2 && !(_editingSlot == 0 && isP1)
-                        ? TeamSide.red
-                        : (isP1 && _isSplit ? TeamSide.blue : activeTeam);
+                  cellW - (compact ? 22 : 30),
+                  cellH - (compact ? 24 : 30),
+                ).clamp(28.0, 62.0);
 
+                return Column(
+                  children: List.generate(rows, (r) {
                     return Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: compact ? 2.5 : 4.0),
-                        child: GestureDetector(
-                          onTap: () => _selectProfile(profile.id),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            padding: EdgeInsets.all(badgePad),
-                            decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          color: selected
-                              ? badgeTeam.primary.withValues(alpha: 0.22)
-                              : Colors.white.withValues(alpha: 0.04),
-                          border: Border.all(
-                            color: selected
-                                ? const Color(0xFFFFD86A)
-                                : Colors.white.withValues(alpha: 0.14),
-                            width: selected ? 2.2 : 1.0,
-                          ),
-                          boxShadow: selected
-                              ? [
-                                  BoxShadow(
-                                    color: badgeTeam.primary.withValues(alpha: 0.35),
-                                    blurRadius: 12,
+                      child: Row(
+                        children: List.generate(cols, (col) {
+                          final profile = FighterProfile.roster[r * cols + col];
+                          final isP1 = _config.p1ProfileId == profile.id;
+                          final isP2 = _isSplit && _config.p2ProfileId == profile.id;
+                          final selected = _isSplit
+                              ? (_editingSlot == 0 ? isP1 : isP2)
+                              : isP1;
+                          final badgeTeam = isP2 && !(_editingSlot == 0 && isP1)
+                              ? TeamSide.red
+                              : (isP1 && _isSplit ? TeamSide.blue : activeTeam);
+
+                          return Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.all(compact ? 2.5 : 4.0),
+                              child: GestureDetector(
+                                onTap: () => _selectProfile(profile.id),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 140),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: compact ? 3 : 5,
                                   ),
-                                ]
-                              : null,
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                CustomPaint(
-                                  size: Size.square(badgeSize),
-                                  painter: FighterBadgePainter(
-                                    profile: profile,
-                                    team: selected ? badgeTeam : activeTeam,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(12),
+                                    color: selected
+                                        ? profile.accent.withValues(alpha: 0.22)
+                                        : Colors.white.withValues(alpha: 0.04),
+                                    border: Border.all(
+                                      color: selected
+                                          ? profile.accent
+                                          : Colors.white.withValues(alpha: 0.14),
+                                      width: selected ? 2.0 : 1.0,
+                                    ),
+                                    boxShadow: selected
+                                        ? [
+                                            BoxShadow(
+                                              color: profile.accent.withValues(alpha: 0.32),
+                                              blurRadius: 10,
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          CustomPaint(
+                                            size: Size.square(badgeSize),
+                                            painter: FighterBadgePainter(
+                                              profile: profile,
+                                              team: selected ? badgeTeam : activeTeam,
+                                            ),
+                                          ),
+                                          if (isP1)
+                                            _miniCornerBadge(
+                                              _isSplit ? 'P1' : 'YOU',
+                                              _isSplit ? TeamSide.blue.primary : activeTeam.primary,
+                                              left: -3,
+                                            ),
+                                          if (isP2)
+                                            _miniCornerBadge(
+                                              'P2',
+                                              TeamSide.red.primary,
+                                              right: -3,
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        profile.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: compact ? 8.3 : 10,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 0.4,
+                                          color: selected
+                                              ? const Color(0xFFFFF0A6)
+                                              : Colors.white.withValues(alpha: 0.85),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                if (isP1)
-                                  _miniCornerBadge(
-                                    _isSplit ? 'P1' : 'YOU',
-                                    _isSplit ? TeamSide.blue.primary : activeTeam.primary,
-                                    left: -2,
-                                  ),
-                                if (isP2)
-                                  _miniCornerBadge(
-                                    'P2',
-                                    TeamSide.red.primary,
-                                    right: -2,
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              profile.shortTag,
-                              style: TextStyle(
-                                fontSize: compact ? 9.5 : 11,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.8,
-                                color: selected
-                                    ? const Color(0xFFFFE57F)
-                                    : Colors.white.withValues(alpha: 0.8),
                               ),
                             ),
-                          ],
-                        ),
+                          );
+                        }),
                       ),
-                    ),
-                  ),
-                );
-              }).toList(),
+                    );
+                  }),
                 );
               },
             ),
           ),
-          SizedBox(height: compact ? 6 : 10),
-          // Crisp compact stat bars for selected contestant
+          SizedBox(height: compact ? 4 : 6),
+          // Selected character unique power callout strip
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: compact ? 3 : 5),
+            decoration: BoxDecoration(
+              color: activeProfile.accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: activeProfile.accent.withValues(alpha: 0.40)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.flash_on_rounded, size: 13, color: activeProfile.accent),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    '${activeProfile.powerName}: ${activeProfile.powerDesc}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: compact ? 8.6 : 10,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white.withValues(alpha: 0.92),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: compact ? 4 : 6),
           Row(
             children: [
               Expanded(child: _statBar('SPEED', activeProfile.speedRating, const Color(0xFF39FFBE), compact)),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(child: _statBar('SHOVE', activeProfile.powerRating, const Color(0xFF42F5FF), compact)),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(child: _statBar('WEIGHT', activeProfile.weightRating, const Color(0xFFFF9A3C), compact)),
-              const SizedBox(width: 10),
-              Expanded(child: _statBar('MIC BLAST', activeProfile.micRating, const Color(0xFFFF68D0), compact)),
+              const SizedBox(width: 8),
+              Expanded(child: _statBar('POWER', activeProfile.specialRating, activeProfile.accent, compact)),
             ],
           ),
         ],
@@ -525,16 +629,16 @@ class _HomeScreenState extends State<HomeScreen>
       left: left,
       right: right,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
         decoration: BoxDecoration(
           color: color,
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: const Color(0xFF0A0419), width: 1.2),
+          border: Border.all(color: const Color(0xFF0A0419), width: 1.1),
         ),
         child: Text(
           text,
           style: const TextStyle(
-            fontSize: 7.5,
+            fontSize: 7.0,
             fontWeight: FontWeight.w900,
             color: Colors.white,
           ),
@@ -551,20 +655,20 @@ class _HomeScreenState extends State<HomeScreen>
         Text(
           label,
           style: TextStyle(
-            fontSize: compact ? 8 : 9.2,
+            fontSize: compact ? 7.8 : 9.0,
             fontWeight: FontWeight.w900,
-            letterSpacing: 0.7,
+            letterSpacing: 0.6,
             color: Colors.white.withValues(alpha: 0.72),
           ),
         ),
-        const SizedBox(height: 3),
+        const SizedBox(height: 2),
         Row(
           children: List.generate(5, (i) {
             final filled = i < rating;
             return Expanded(
               child: Container(
-                height: compact ? 5 : 6.5,
-                margin: const EdgeInsets.only(right: 2.5),
+                height: compact ? 4.5 : 6.0,
+                margin: const EdgeInsets.only(right: 2),
                 decoration: BoxDecoration(
                   color: filled ? color : Colors.white.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(3),
@@ -601,14 +705,14 @@ class _HomeScreenState extends State<HomeScreen>
                 Flexible(
                   child: Text(
                     _isSplit
-                        ? 'FIRST TO 3 KOs • P1 LEFT EDGE • P2 RIGHT EDGE • KNOCK RIVALS OFF THE GLOWING RING!'
-                        : 'FIRST TO 3 KOs • LEFT THUMB: MOVE • RIGHT THUMB: SHOVE & MIC DROP!',
+                        ? 'FIRST TO 3 KOs • P1 LEFT • P2 RIGHT • TAP EMOTE TO TAUNT!'
+                        : 'FIRST TO 3 KOs • MOVE, SHOVE, UNLEASH UNIQUE POWER & EMOTES!',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: compact ? 9.2 : 10.8,
+                      fontSize: compact ? 9.0 : 10.6,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: 0.6,
+                      letterSpacing: 0.5,
                       color: Colors.white.withValues(alpha: 0.88),
                     ),
                   ),
@@ -617,7 +721,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
         ),
-        SizedBox(width: compact ? 12 : 16),
+        SizedBox(width: compact ? 10 : 14),
         Transform.scale(
           scale: pulse,
           child: GestureDetector(
@@ -627,8 +731,8 @@ class _HomeScreenState extends State<HomeScreen>
             },
             child: Container(
               padding: EdgeInsets.symmetric(
-                horizontal: compact ? 26 : 38,
-                vertical: compact ? 11 : 14,
+                horizontal: compact ? 24 : 36,
+                vertical: compact ? 10 : 13,
               ),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
@@ -652,7 +756,7 @@ class _HomeScreenState extends State<HomeScreen>
                   Text(
                     'START TASK',
                     style: TextStyle(
-                      fontSize: compact ? 15 : 17.5,
+                      fontSize: compact ? 14.5 : 17,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 1.4,
                       color: const Color(0xFF1A0726),
@@ -671,9 +775,9 @@ class _HomeScreenState extends State<HomeScreen>
     return Text(
       text,
       style: TextStyle(
-        fontSize: compact ? 9.2 : 10.5,
+        fontSize: compact ? 8.8 : 10.2,
         fontWeight: FontWeight.w900,
-        letterSpacing: 1.3,
+        letterSpacing: 1.2,
         color: const Color(0xFFFFD87A),
       ),
     );
@@ -692,8 +796,8 @@ class _HomeScreenState extends State<HomeScreen>
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         padding: EdgeInsets.symmetric(
-          horizontal: 8,
-          vertical: compact ? 6 : 9,
+          horizontal: 5,
+          vertical: compact ? 6 : 8,
         ),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(11),
@@ -718,19 +822,23 @@ class _HomeScreenState extends State<HomeScreen>
           children: [
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: compact ? 11.5 : 13.5,
+                fontSize: compact ? 10.5 : 12.5,
                 fontWeight: FontWeight.w900,
-                letterSpacing: 0.6,
+                letterSpacing: 0.4,
                 color: selected ? Colors.white : Colors.white.withValues(alpha: 0.72),
               ),
             ),
             Text(
               sub,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: compact ? 7.5 : 8.5,
+                fontSize: compact ? 7.0 : 8.2,
                 fontWeight: FontWeight.w700,
-                letterSpacing: 0.8,
+                letterSpacing: 0.5,
                 color: selected ? accent : Colors.white.withValues(alpha: 0.45),
               ),
             ),
@@ -746,40 +854,34 @@ class _HomeScreenState extends State<HomeScreen>
     required bool active,
     required bool compact,
     required VoidCallback onTap,
+    Color? accent,
   }) {
+    final c = accent ?? const Color(0xFFFFC13B);
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 10 : 12,
-          vertical: compact ? 6 : 8,
+          horizontal: compact ? 9 : 11,
+          vertical: compact ? 5 : 7,
         ),
         decoration: BoxDecoration(
-          color: active
-              ? const Color(0xFFFFC13B).withValues(alpha: 0.18)
-              : Colors.white.withValues(alpha: 0.07),
+          color: active ? c.withValues(alpha: 0.18) : Colors.white.withValues(alpha: 0.07),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: active
-                ? const Color(0xFFFFC13B).withValues(alpha: 0.75)
-                : Colors.white.withValues(alpha: 0.2),
+            color: active ? c.withValues(alpha: 0.80) : Colors.white.withValues(alpha: 0.2),
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: compact ? 14 : 16,
-              color: active ? const Color(0xFFFFD86A) : Colors.white54,
-            ),
-            const SizedBox(width: 5),
+            Icon(icon, size: compact ? 13.5 : 15.5, color: active ? c : Colors.white54),
+            const SizedBox(width: 4),
             Text(
               label,
               style: TextStyle(
-                fontSize: compact ? 9.2 : 10.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.7,
+                fontSize: compact ? 8.8 : 10,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.6,
                 color: active ? Colors.white : Colors.white54,
               ),
             ),
@@ -841,7 +943,6 @@ class _HomeBackdropPainter extends CustomPainter {
         ).createShader(rect),
     );
 
-    // Sweeping golden/blue/magenta reality-TV stage beams
     _beam(
       canvas,
       Offset(size.width * 0.12, -16),
@@ -864,7 +965,6 @@ class _HomeBackdropPainter extends CustomPainter {
       const Color(0xFFFFCA42).withValues(alpha: 0.07),
     );
 
-    // Subtle concentric arena floor motif in bottom center
     final c = Offset(size.width * 0.5, size.height * 1.06);
     final ringPaint = Paint()
       ..color = const Color(0xFFFFC13B).withValues(alpha: 0.09)
@@ -874,7 +974,6 @@ class _HomeBackdropPainter extends CustomPainter {
       canvas.drawCircle(c, size.height * 0.22 * i, ringPaint);
     }
 
-    // Marquee twinkle dots
     final rng = math.Random(17);
     for (int i = 0; i < 28; i++) {
       final x = rng.nextDouble() * size.width;

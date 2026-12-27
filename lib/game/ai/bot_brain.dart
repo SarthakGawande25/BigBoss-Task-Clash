@@ -5,18 +5,16 @@ import '../components/fighter_component.dart';
 class BotDecision {
   final Vector2 moveDir;
   final bool triggerShove;
-  final bool triggerMicDrop;
+  final bool triggerPower;
 
   const BotDecision({
     required this.moveDir,
     this.triggerShove = false,
-    this.triggerMicDrop = false,
+    this.triggerPower = false,
   });
 }
 
 /// Smart tactical AI for 1v1 rivals and 2v2 teammates/opponents.
-/// Chases vulnerable targets, avoids the glowing hazard ring, dodges
-/// incoming dashes, aims shoves outward, and drops shockwaves at high value.
 class BotBrain {
   static final math.Random _rng = math.Random();
 
@@ -47,20 +45,17 @@ class BotBrain {
         ? (-bot.position / distFromCenter)
         : Vector2(0, 0);
 
-    // Emergency self-preservation if very close to hazard ring
     final dangerZone = arenaRadius * 0.76;
     if (distFromCenter > dangerZone) {
       final urgency = ((distFromCenter - dangerZone) / (arenaRadius * 0.24)).clamp(0.0, 1.0);
       final move = toCenter.clone();
       bool emergencyDash = false;
-      // If flying outward fast near the rim, dash back inside!
       final outwardSpeed = distFromCenter > 0.001
           ? bot.velocity.dot(bot.position / distFromCenter)
           : 0.0;
       if (bot.canShove && (distFromCenter > arenaRadius * 0.88 || outwardSpeed > 110)) {
         emergencyDash = true;
       }
-      // Subtle blend toward nearest enemy if safe enough
       if (enemies.isNotEmpty && urgency < 0.55) {
         final target = _pickTarget(bot, enemies, arenaRadius);
         final toT = (target.position - bot.position);
@@ -73,8 +68,8 @@ class BotBrain {
       return BotDecision(
         moveDir: move,
         triggerShove: emergencyDash,
-        triggerMicDrop: bot.canMicDrop &&
-            enemies.any((e) => (e.position - bot.position).length < bot.profile.micRadius * 0.86),
+        triggerPower: bot.canPower &&
+            enemies.any((e) => (e.position - bot.position).length < bot.profile.powerRadius * 0.86),
       );
     }
 
@@ -88,15 +83,11 @@ class BotBrain {
     final targetDir = targetDist > 0.001 ? toTarget / targetDist : Vector2(1, 0);
 
     final steer = Vector2.zero();
-
-    // Base chase vector with slight strafe arc so movement feels alive
     final tangent = Vector2(-targetDir.y, targetDir.x) * bot.aiStrafeSign;
     final orbitFactor = targetDist < 95 ? 0.42 : 0.22;
     steer.add(targetDir * (1.0 - orbitFactor * 0.35));
     steer.add(tangent * (orbitFactor * (0.6 + 0.4 * math.sin(bot.aiThinkPhase * 2.2))));
 
-    // Prefer getting slightly *inside* the target (between center and target)
-    // so our shoves knock them straight out toward the hazard ring!
     final targetFromCenter = target.position.length;
     if (targetFromCenter > 24 && targetDist < 140) {
       final idealSpot = target.position - (target.position / targetFromCenter) * 44;
@@ -106,7 +97,6 @@ class BotBrain {
       }
     }
 
-    // Dodge incoming dashing enemies perpendicularly
     for (final e in enemies) {
       if (e.isDashing) {
         final fromEnemy = bot.position - e.position;
@@ -122,7 +112,6 @@ class BotBrain {
       }
     }
 
-    // Gentle separation from allies so 2v2 teammates spread out & flank
     for (final a in allies) {
       final diff = bot.position - a.position;
       final d = diff.length;
@@ -131,39 +120,32 @@ class BotBrain {
       }
     }
 
-    // Soft inward bias approaching outer edge
     if (distFromCenter > arenaRadius * 0.58) {
       final t = (distFromCenter - arenaRadius * 0.58) / (arenaRadius * 0.25);
       steer.add(toCenter * (t * 0.95));
     }
 
-    if (steer.length2 > 0.001) {
-      steer.normalize();
-    }
+    if (steer.length2 > 0.001) steer.normalize();
 
-    // Decide SHOVE / DASH
     bool doShove = false;
     if (bot.canShove && targetDist > 38 && targetDist < 168) {
-      // Only dash toward the edge if we have room to stop or we're well inside
       final align = targetDir.dot(steer);
       final targetNearEdge = target.position.length > arenaRadius * 0.48;
       final botSafe = distFromCenter < arenaRadius * 0.68;
       if (align > 0.55 && (botSafe || targetNearEdge)) {
-        // Probabilistic timing so bots feel smart yet fair
         if (_rng.nextDouble() < (targetNearEdge ? 0.14 : 0.045)) {
           doShove = true;
         }
       }
     }
 
-    // Decide MIC DROP radial shockwave
-    bool doMic = false;
-    if (bot.canMicDrop) {
+    bool doPower = false;
+    if (bot.canPower) {
       int hitCount = 0;
       int nearEdgeHits = 0;
       for (final e in enemies) {
         final d = (e.position - bot.position).length;
-        if (d < bot.profile.micRadius * 0.88) {
+        if (d < bot.profile.powerRadius * 0.9) {
           hitCount++;
           if (e.position.length > arenaRadius * 0.56) {
             nearEdgeHits++;
@@ -171,16 +153,16 @@ class BotBrain {
         }
       }
       if (hitCount >= 2 || (nearEdgeHits >= 1 && _rng.nextDouble() < 0.09)) {
-        doMic = true;
-      } else if (hitCount == 1 && _rng.nextDouble() < 0.028) {
-        doMic = true;
+        doPower = true;
+      } else if (hitCount == 1 && _rng.nextDouble() < 0.03) {
+        doPower = true;
       }
     }
 
     return BotDecision(
       moveDir: doShove ? targetDir : steer,
       triggerShove: doShove,
-      triggerMicDrop: doMic,
+      triggerPower: doPower,
     );
   }
 

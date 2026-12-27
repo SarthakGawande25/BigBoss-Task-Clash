@@ -1,29 +1,44 @@
-# Bigg Boss: Task Clash
+# Bigg Boss: Task Clash (v2.0.0)
 
 A native Android ring-out arcade game built with **Flutter** and the **Flame 2D** game engine, configured strictly for **landscape orientation** and **full-screen immersive mode**.
 
 ## Download APK
 
-Grab the installable Android APK (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `44.0 MB`) directly here:
-[BiggBoss-Task-Clash-v1.0.0.apk](https://github.com/SarthakGawande25/BigBoss-Task-Clash/raw/main/releases/BiggBoss-Task-Clash-v1.0.0.apk)
+- **Latest (`v2.0.0`, `49.1 MB`, direct Android download):**
+  https://raw.githubusercontent.com/SarthakGawande25/BigBoss-Task-Clash/main/releases/BiggBoss-Task-Clash-v2.0.0.apk
+- **Previous (`v1.0.0`):**
+  https://raw.githubusercontent.com/SarthakGawande25/BigBoss-Task-Clash/main/releases/BiggBoss-Task-Clash-v1.0.0.apk
 
-Or build it yourself from source below.
+*(Includes `arm64-v8a`, `armeabi-v7a`, and `x86_64` ABIs. Signed with debug keystore for direct sideloading.)*
 
-## Features
+## What's New in v2.0.0
 
-- **Bold Reality-TV Home Screen:** Animated studio spotlights, stylized eye emblem, mode selector (`1v1` / `2v2`), control selector (`1P vs AI` / `2P SPLIT`), team selector, 6 contestant archetypes with custom vector badges & stats, and a pulsing **START TASK** button.
-- **Garden Area Stage:** Centered circular lawn arena with concentric mowed stripes, marquee bulbs, studio spotlights, and a glowing hazard ring that intensifies as fighters approach the edge. First team to **3 KOs** wins.
-- **Mobile-First Multi-Touch Controls:**
-  - **Left thumb:** Smooth floating `JoystickComponent` for 360° movement.
-  - **Right thumb:** Tactile circular **SHOVE / DASH** and **MIC DROP** (radial shockwave) buttons with live radial cooldown rings.
-  - **Local 2-Player Split Controls:** Play on one tablet/phone with P1 (Blue) on the left edge and P2 (Red) on the right edge.
-- **Physics & Smart AI:** Velocity, friction, mass-aware circle-to-circle elastic collisions with momentum transfer, hitstop, screen shake, dash trails, and tactical AI bots (edge avoidance, flanking, shove aiming, dash dodging, and Mic Drop timing).
-- **100% Procedural Visuals:** Crisp Canvas-drawn badges, directional indicators, dual cooldown arcs, spin-out elimination animations, and custom launcher icons with zero external asset dependencies.
+### 8 All-Star Playable Characters (Unique Active Powers)
+Each character has custom procedural Canvas vector art, stats, and a distinct signature ability:
+
+| Character | Power | Effect |
+| --- | --- | --- |
+| **ScoutOP** (`SCT`) | **CLUTCH EMP** | Electric shockwave that stuns/slows hit rivals |
+| **MC Stan** (`STN`) | **BASS DROP** | Huge double sub-bass wave for massive ring-out KOs |
+| **Yung Dsa** (`DSA`) | **CIPHER RUSH** | Blazing fire dash with brief knockback armor |
+| **Qazi** (`QAZ`) | **MAGNET CHARM** | Swirling vortex that pulls rivals in, then flings them outward |
+| **Munawar** (`MNW`) | **ROAST WAVE** | Piercing forward sonic cone that slows targets |
+| **Elvish** (`ELV`) | **SYSTUMM SLAM** | Heavy tremor slam + brief knockback immunity shield |
+| **Hina** (`HIN`) | **STAR SPIN** | Whirling aura that deflects dashes and throws rivals sideways |
+| **Abdu** (`ABD`) | **TURBO BOUNCE** | Hyper-speed ricochet surge with fastest cooldowns |
+
+### Connect & Interact With Other Players
+- **Wi-Fi / Hotspot LAN Multiplayer (`WI-FI PLAY`):** Connect two Android phones on the same Wi-Fi network or one phone's hotspot. Host a room (auto-broadcasts via UDP discovery) or join by tapping a nearby room / entering the host IP. Real-time host-authoritative sync over TCP!
+- **Live Emote Speech Bubbles (`EMOTE`):** Tap the bottom-center `EMOTE` button mid-match to pop animated speech bubbles (`⚡ SYSTUMM!`, `🔥 BAWAAL!`, `😎 CHILL!`, `👋 BYE BYE!`, `👑 GG!`) above your fighter — synced live to your opponent over Wi-Fi!
+- **Local 2-Player Split Controls (`2P SPLIT`):** Play head-to-head on one phone or tablet (P1 Blue on left edge, P2 Red on right edge).
+
+## Other Fixes
+- Fixed a root `Stack` layout bug where `GameWidget` and `HudOverlay` could collapse under `Scaffold.body`'s loose constraints on some screen sizes (`StackFit.expand`).
 
 ## Keyboard Fallback (Emulator / Desktop)
 
-- **Player 1:** `WASD` to move, `Space` to Shove/Dash, `E` for Mic Drop
-- **Player 2 (2P Split):** Arrow keys to move, `Enter` to Shove/Dash, `Right Shift` for Mic Drop
+- **Player 1:** `WASD` to move, `Space` to Shove/Dash, `E` for Special Power
+- **Player 2 (2P Split):** Arrow keys to move, `Enter` to Shove/Dash, `Right Shift` for Special Power
 
 ## Build from Source
 
@@ -32,5 +47,3 @@ flutter pub get
 flutter test
 flutter build apk --release
 ```
-
-Output APK: `build/app/outputs/flutter-apk/app-release.apk`

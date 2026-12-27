@@ -24,13 +24,23 @@ class FighterEntity {
 
   FighterState state = FighterState.active;
 
-  // Cooldowns & timers
-  double shoveTimer = 0; // remaining cooldown
-  double micTimer = 0; // remaining cooldown
-  double dashTimer = 0; // active dash duration
-  double knockbackTimer = 0; // reduced friction state when shoved
-  double hitFlashTimer = 0; // white flash feedback
+  // Cooldowns & status timers
+  double shoveTimer = 0;
+  double powerTimer = 0;
+  double dashTimer = 0;
+  double knockbackTimer = 0;
+  double hitFlashTimer = 0;
+  double slowTimer = 0;      // EMP / Roast Wave slow
+  double armorTimer = 0;     // Knockback immunity shield
+  double spinAuraTimer = 0;  // Starlight Spin deflecting aura
   double spawnScale = 1.0;
+
+  // Live player interaction emote bubble
+  String emoteText = '';
+  String emoteBadge = '';
+  Color emoteColor = const Color(0xFFFFD84D);
+  double emoteTimer = 0;
+  double emoteDuration = 1.85;
 
   // Per-dash contact memory so one dash imparts bonus shove once per target
   final Set<String> dashHitIds = {};
@@ -57,14 +67,24 @@ class FighterEntity {
 
   bool get isActive => state == FighterState.active;
   bool get canShove => isActive && shoveTimer <= 0 && dashTimer <= 0;
-  bool get canMicDrop => isActive && micTimer <= 0;
+  bool get canPower => isActive && powerTimer <= 0;
   bool get isDashing => dashTimer > 0;
+  bool get isArmored => armorTimer > 0;
+  bool get isSlowed => slowTimer > 0;
+  bool get isSpinningAura => spinAuraTimer > 0;
 
   double get shoveReadyFraction =>
       (1.0 - (shoveTimer / profile.shoveCooldown)).clamp(0.0, 1.0);
 
-  double get micReadyFraction =>
-      (1.0 - (micTimer / profile.micCooldown)).clamp(0.0, 1.0);
+  double get powerReadyFraction =>
+      (1.0 - (powerTimer / profile.powerCooldown)).clamp(0.0, 1.0);
+
+  void showEmote(QuickEmote emote) {
+    emoteText = emote.label;
+    emoteBadge = emote.badge;
+    emoteColor = emote.color;
+    emoteTimer = emoteDuration;
+  }
 
   void resetForRound(Vector2 spawnPos, Vector2 lookDir) {
     position.setFrom(spawnPos);
@@ -77,10 +97,14 @@ class FighterEntity {
     }
     state = FighterState.active;
     shoveTimer = 0;
-    micTimer = 0;
+    powerTimer = 0;
     dashTimer = 0;
     knockbackTimer = 0;
     hitFlashTimer = 0;
+    slowTimer = 0;
+    armorTimer = 0;
+    spinAuraTimer = 0;
+    emoteTimer = 0;
     eliminationAge = 0;
     spinAngle = 0;
     eliminationVel.setZero();
@@ -136,6 +160,55 @@ class FighterEntity {
         );
       }
 
+      // Active knockback armor shield (Elvish Slam / Yung Dsa Cipher Rush)
+      if (isArmored) {
+        final pulse = 0.5 + 0.5 * math.sin(time * 14);
+        canvas.drawCircle(
+          Offset.zero,
+          radius + 11 + pulse * 2.5,
+          Paint()
+            ..color = const Color(0xFFFFD84D).withValues(alpha: 0.42 + pulse * 0.25)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 4.2,
+        );
+      }
+
+      // Active Starlight Spin tornado aura (Hina)
+      if (isSpinningAura) {
+        for (int i = 0; i < 3; i++) {
+          final a = time * 12 + i * (math.pi * 2 / 3);
+          canvas.drawArc(
+            Rect.fromCircle(center: Offset.zero, radius: radius + 16),
+            a,
+            1.1,
+            false,
+            Paint()
+              ..color = profile.accent.withValues(alpha: 0.85)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 4.0
+              ..strokeCap = StrokeCap.round,
+          );
+        }
+      }
+
+      // Slow / EMP static ring (ScoutOP / Munawar)
+      if (isSlowed) {
+        final p = Paint()
+          ..color = const Color(0xFF39FF9E).withValues(alpha: 0.82)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.6;
+        for (int i = 0; i < 6; i++) {
+          final a = time * 6 + i * (math.pi / 3);
+          canvas.drawArc(
+            Rect.fromCircle(center: Offset.zero, radius: radius + 10),
+            a,
+            0.35,
+            false,
+            p,
+          );
+        }
+      }
+
       // Active dash glow aura
       if (isDashing) {
         canvas.drawCircle(
@@ -150,7 +223,7 @@ class FighterEntity {
       // Dual cooldown arcs hugging the perimeter of each fighter
       _drawCooldownArcs(canvas, time);
 
-      // Crisp directional indicator arrow pointing in facing direction
+      // Directional indicator arrow
       final angle = math.atan2(facing.y, facing.x);
       canvas.save();
       canvas.rotate(angle);
@@ -163,8 +236,7 @@ class FighterEntity {
         ..close();
       canvas.drawPath(
         arrowPath,
-        Paint()
-          ..color = isDashing ? const Color(0xFFFFF176) : team.glow,
+        Paint()..color = isDashing ? const Color(0xFFFFF176) : team.glow,
       );
       canvas.drawPath(
         arrowPath,
@@ -182,7 +254,6 @@ class FighterEntity {
       canvas.rotate(spinAngle);
     }
 
-    // Wrap badge with alpha during elimination fade
     if (drawAlpha < 0.99) {
       canvas.saveLayer(
         Rect.fromCircle(center: Offset.zero, radius: radius + 6),
@@ -206,7 +277,6 @@ class FighterEntity {
       );
     }
 
-    // Hit flash ring/overlay on impact
     if (hitFlashTimer > 0 && isActive) {
       final f = (hitFlashTimer / 0.14).clamp(0.0, 1.0);
       canvas.drawCircle(
@@ -218,9 +288,12 @@ class FighterEntity {
 
     canvas.restore();
 
-    // Compact tag pill below active fighter (never spins)
     if (state == FighterState.active) {
       _drawTagPill(canvas);
+    }
+
+    if (emoteTimer > 0) {
+      _drawEmoteBubble(canvas);
     }
   }
 
@@ -233,7 +306,6 @@ class FighterEntity {
       ..strokeWidth = 3.2
       ..strokeCap = StrokeCap.round;
 
-    // Left/lower arc: SHOVE / DASH cooldown (cyan-gold)
     const shoveStart = math.pi * 0.58;
     const arcSweep = math.pi * 0.84;
     canvas.drawArc(rect, shoveStart, arcSweep, false, trackPaint);
@@ -253,22 +325,21 @@ class FighterEntity {
         ..strokeCap = StrokeCap.round,
     );
 
-    // Right/upper arc: MIC DROP cooldown (gold-magenta)
-    const micStart = -math.pi * 0.42;
-    canvas.drawArc(rect, micStart, arcSweep, false, trackPaint);
-    final micColor = canMicDrop
-        ? Color.lerp(const Color(0xFFFFD047), const Color(0xFFFF68D0),
-            0.35 + 0.35 * math.sin(time * 4))!
-        : const Color(0xFFFF8F3F).withValues(alpha: 0.55);
+    const powerStart = -math.pi * 0.42;
+    canvas.drawArc(rect, powerStart, arcSweep, false, trackPaint);
+    final powerColor = canPower
+        ? Color.lerp(profile.accent, Colors.white,
+            0.25 + 0.25 * math.sin(time * 4))!
+        : profile.accent.withValues(alpha: 0.55);
     canvas.drawArc(
       rect,
-      micStart,
-      arcSweep * micReadyFraction,
+      powerStart,
+      arcSweep * powerReadyFraction,
       false,
       Paint()
-        ..color = micColor
+        ..color = powerColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = canMicDrop ? 3.8 : 2.8
+        ..strokeWidth = canPower ? 3.8 : 2.8
         ..strokeCap = StrokeCap.round,
     );
   }
@@ -280,9 +351,9 @@ class FighterEntity {
       text: TextSpan(
         text: tag,
         style: TextStyle(
-          fontSize: 9.2,
+          fontSize: 9.0,
           fontWeight: FontWeight.w900,
-          letterSpacing: 0.6,
+          letterSpacing: 0.5,
           color: textColor,
         ),
       ),
@@ -308,5 +379,60 @@ class FighterEntity {
       canvas,
       Offset(position.x - painter.width / 2, y - painter.height / 2),
     );
+  }
+
+  void _drawEmoteBubble(Canvas canvas) {
+    final age = emoteDuration - emoteTimer;
+    final pop = age < 0.14 ? 0.55 + (age / 0.14) * 0.58 : (age < 0.24 ? 1.13 - (age - 0.14) * 1.3 : 1.0);
+    final alpha = emoteTimer < 0.35 ? (emoteTimer / 0.35).clamp(0.0, 1.0) : 1.0;
+
+    final tp = TextPainter(
+      text: TextSpan(
+        text: '$emoteBadge $emoteText',
+        style: TextStyle(
+          fontSize: 11.2,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 0.5,
+          color: const Color(0xFF140826).withValues(alpha: alpha),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    final w = tp.width + 14;
+    final h = tp.height + 7;
+    final floatY = position.y - radius - 28 - (age * 6).clamp(0.0, 10.0);
+
+    canvas.save();
+    canvas.translate(position.x, floatY);
+    canvas.scale(pop);
+
+    final bubble = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset.zero, width: w, height: h),
+      const Radius.circular(11),
+    );
+    canvas.drawRRect(
+      bubble,
+      Paint()..color = Color.lerp(Colors.white, emoteColor, 0.42)!.withValues(alpha: alpha * 0.96),
+    );
+    canvas.drawRRect(
+      bubble,
+      Paint()
+        ..color = emoteColor.withValues(alpha: alpha)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+    // Speech tail triangle
+    final tail = Path()
+      ..moveTo(-5, h / 2 - 1)
+      ..lineTo(0, h / 2 + 5)
+      ..lineTo(5, h / 2 - 1)
+      ..close();
+    canvas.drawPath(
+      tail,
+      Paint()..color = Color.lerp(Colors.white, emoteColor, 0.42)!.withValues(alpha: alpha * 0.96),
+    );
+    tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+    canvas.restore();
   }
 }

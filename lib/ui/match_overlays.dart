@@ -9,6 +9,7 @@ class PauseOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dc = game.disconnectMessageNotifier.value;
     return Container(
       color: const Color(0xFF090214).withValues(alpha: 0.72),
       child: Center(
@@ -32,32 +33,43 @@ class PauseOverlay extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'TASK PAUSED',
+              Text(
+                dc != null ? 'DISCONNECTED' : 'TASK PAUSED',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 1.8,
-                  color: Color(0xFFFFDC6E),
+                  color: dc != null ? const Color(0xFFFF6E6E) : const Color(0xFFFFDC6E),
                 ),
               ),
+              if (dc != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  dc,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, color: Colors.white70),
+                ),
+              ],
               const SizedBox(height: 18),
-              _PauseButton(
-                label: 'RESUME',
-                icon: Icons.play_arrow_rounded,
-                primary: true,
-                onTap: game.togglePause,
-              ),
-              const SizedBox(height: 10),
-              _PauseButton(
-                label: 'RESTART MATCH',
-                icon: Icons.refresh_rounded,
-                onTap: game.startNewMatch,
-              ),
-              const SizedBox(height: 10),
+              if (dc == null) ...[
+                _PauseButton(
+                  label: 'RESUME',
+                  icon: Icons.play_arrow_rounded,
+                  primary: true,
+                  onTap: game.togglePause,
+                ),
+                const SizedBox(height: 10),
+                _PauseButton(
+                  label: 'RESTART MATCH',
+                  icon: Icons.refresh_rounded,
+                  onTap: game.startNewMatch,
+                ),
+                const SizedBox(height: 10),
+              ],
               _PauseButton(
                 label: 'BACK TO HOME',
                 icon: Icons.home_rounded,
+                primary: dc != null,
                 onTap: game.onExitHome,
               ),
             ],
@@ -76,12 +88,13 @@ class MatchOverOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final winner = game.stats.winner ?? TeamSide.blue;
-    final isSplit = game.isSplit2P;
-    final playerWon = winner == game.config.p1Team;
-    final headline = isSplit
+    final isTwoHumans = game.isSplit2P || game.isLan;
+    final localTeam = game.isLanClient ? TeamSide.red : game.config.p1Team;
+    final playerWon = winner == localTeam;
+    final headline = isTwoHumans && game.isSplit2P
         ? '${winner.fullLabel} WINS!'
         : (playerWon ? 'VICTORY!' : 'EVICTED!');
-    final sub = isSplit
+    final sub = game.isSplit2P
         ? 'CHAMPIONS OF THE GARDEN AREA'
         : (playerWon
             ? '${winner.fullLabel} DOMINATED THE TASK!'
@@ -91,7 +104,7 @@ class MatchOverOverlay extends StatelessWidget {
       color: const Color(0xFF090214).withValues(alpha: 0.78),
       child: Center(
         child: Container(
-          width: 420,
+          width: 430,
           padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 22),
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -152,7 +165,7 @@ class MatchOverOverlay extends StatelessWidget {
                   const SizedBox(width: 10),
                   _StatChip('SHOVES', '${game.stats.shovesLanded}', const Color(0xFF42F5FF)),
                   const SizedBox(width: 10),
-                  _StatChip('MIC DROPS', '${game.stats.micDropsUsed}', const Color(0xFFFF68D0)),
+                  _StatChip('POWERS', '${game.stats.powersUsed}', const Color(0xFFFF68D0)),
                 ],
               ),
               const SizedBox(height: 18),
